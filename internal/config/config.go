@@ -3,6 +3,7 @@ package config
 import (
 	"fmt"
 	"os"
+	"strconv"
 )
 
 const (
@@ -123,9 +124,7 @@ func getEnv(key, defaultVal string) string {
 
 func getEnvInt(key string, defaultVal int) int {
 	if value := os.Getenv(key); value != "" {
-		var intVal int
-		_, err := fmt.Sscanf(value, "%d", &intVal)
-		if err == nil {
+		if intVal, err := strconv.Atoi(value); err == nil {
 			return intVal
 		}
 	}

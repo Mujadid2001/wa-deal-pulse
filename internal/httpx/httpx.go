@@ -53,14 +53,19 @@ func accessLogMiddleware(logger *slog.Logger) gin.HandlerFunc {
 		path := c.Request.URL.Path
 		status := c.Writer.Status()
 		duration := time.Since(start)
-		requestID, _ := c.Get("request_id")
+		var requestIDStr string
+		if reqID, ok := c.Get("request_id"); ok {
+			if idStr, ok := reqID.(string); ok {
+				requestIDStr = idStr
+			}
+		}
 
 		logger.Info("access",
 			slog.String("method", c.Request.Method),
 			slog.String("path", path),
 			slog.Int("status", status),
 			slog.Duration("duration", duration),
-			slog.String("request_id", requestID.(string)),
+			slog.String("request_id", requestIDStr),
 		)
 	}
 }
