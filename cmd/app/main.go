@@ -12,9 +12,44 @@ import (
 
 	"github.com/Mujadid2001/wa-deal-pulse/internal/config"
 	"github.com/Mujadid2001/wa-deal-pulse/internal/httpx"
+	"github.com/Mujadid2001/wa-deal-pulse/internal/store"
 )
 
 func main() {
+	cmd := "serve"
+	if len(os.Args) > 1 {
+		cmd = os.Args[1]
+	}
+
+	switch cmd {
+	case "serve":
+		runServe()
+	case "migrate":
+		runMigrate()
+	default:
+		fmt.Fprintf(os.Stderr, "unknown command: %s\n", cmd)
+		os.Exit(1)
+	}
+}
+
+func runMigrate() {
+	dbURL := os.Getenv("DATABASE_URL")
+	if dbURL == "" {
+		fmt.Fprintln(os.Stderr, "DATABASE_URL is not set")
+		os.Exit(1)
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+
+	if err := store.Migrate(ctx, dbURL); err != nil {
+		fmt.Fprintf(os.Stderr, "migration failed: %s\n", err)
+		os.Exit(1)
+	}
+	fmt.Println("migrations applied")
+}
+
+func runServe() {
 	cfg, err := config.Load()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "failed to load config: %s\n", err)

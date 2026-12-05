@@ -1,16 +1,23 @@
 .PHONY: run build test check up down migrate-up migrate-down migrate-test seed demo help
 
+-include .env
+export
+
+GOOSE_VERSION := v3.30.2
+GOOSE := go run github.com/pressly/goose/v3/cmd/goose@$(GOOSE_VERSION)
+MIGRATIONS_DIR := internal/store/migrations
+
 help:
 	@echo "Available targets:"
 	@echo "  run       - build and run the application"
 	@echo "  build     - build the application"
 	@echo "  test      - run tests"
 	@echo "  check     - run format check, vet, and tests"
-	@echo "  up        - start services (not implemented yet)"
-	@echo "  down      - stop services (not implemented yet)"
-	@echo "  migrate-up - run database migrations (not implemented yet)"
-	@echo "  migrate-down - rollback database migrations (not implemented yet)"
-	@echo "  migrate-test - run migrations for tests (not implemented yet)"
+	@echo "  up        - start services (postgres, redis)"
+	@echo "  down      - stop services"
+	@echo "  migrate-up - run database migrations"
+	@echo "  migrate-down - rollback database migrations"
+	@echo "  migrate-test - run migrations for tests"
 	@echo "  seed      - seed database (not implemented yet)"
 	@echo "  demo      - run demo (not implemented yet)"
 
@@ -39,19 +46,19 @@ check:
 	@echo "✓ All checks passed"
 
 up:
-	@echo "not implemented yet"
+	docker compose up -d
 
 down:
-	@echo "not implemented yet"
+	docker compose down
 
 migrate-up:
-	@echo "not implemented yet"
+	$(GOOSE) -dir $(MIGRATIONS_DIR) postgres "$(DATABASE_URL)" up
 
 migrate-down:
-	@echo "not implemented yet"
+	$(GOOSE) -dir $(MIGRATIONS_DIR) postgres "$(DATABASE_URL)" down
 
 migrate-test:
-	@echo "not implemented yet"
+	$(GOOSE) -dir $(MIGRATIONS_DIR) postgres "$(TEST_DATABASE_URL)" up
 
 seed:
 	@echo "not implemented yet"
