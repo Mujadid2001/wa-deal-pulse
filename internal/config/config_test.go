@@ -7,8 +7,8 @@ import (
 
 func TestLoad_RequiredVarsMissing_AllTogether(t *testing.T) {
 	cases := []struct {
-		name           string
-		unsetVars      []string
+		name            string
+		unsetVars       []string
 		expectedMissing []string
 	}{
 		{
@@ -49,7 +49,6 @@ func TestLoad_RequiredVarsMissing_AllTogether(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			original := make(map[string]string)
 			required := []string{
 				"DATABASE_URL",
 				"REDIS_URL",
@@ -60,21 +59,13 @@ func TestLoad_RequiredVarsMissing_AllTogether(t *testing.T) {
 			}
 
 			for _, key := range required {
-				original[key] = os.Getenv(key)
-				os.Setenv(key, "test_value")
+				t.Setenv(key, "test_value")
 			}
-			defer func() {
-				for key, value := range original {
-					if value != "" {
-						os.Setenv(key, value)
-					} else {
-						os.Unsetenv(key)
-					}
-				}
-			}()
 
 			for _, key := range tc.unsetVars {
-				os.Unsetenv(key)
+				if err := os.Unsetenv(key); err != nil {
+					t.Fatalf("unset %s: %v", key, err)
+				}
 			}
 
 			_, err := Load()
@@ -93,44 +84,30 @@ func TestLoad_RequiredVarsMissing_AllTogether(t *testing.T) {
 }
 
 func TestLoad_PORTOverridesHTTPAddr(t *testing.T) {
-	os.Setenv("PORT", "9000")
-	os.Setenv("DATABASE_URL", "postgres://test")
-	os.Setenv("REDIS_URL", "redis://test")
-	os.Setenv("MASTER_KEY", "testkey")
-	os.Setenv("SESSION_SECRET", "testsecret")
-	os.Setenv("ADMIN_EMAIL", "admin@example.com")
-	os.Setenv("ADMIN_PASSWORD_HASH", "testhash")
-	defer func() {
-		os.Unsetenv("PORT")
-		os.Unsetenv("DATABASE_URL")
-		os.Unsetenv("REDIS_URL")
-		os.Unsetenv("MASTER_KEY")
-		os.Unsetenv("SESSION_SECRET")
-		os.Unsetenv("ADMIN_EMAIL")
-		os.Unsetenv("ADMIN_PASSWORD_HASH")
-	}()
+	t.Setenv("PORT", "9000")
+	t.Setenv("DATABASE_URL", "postgres://test")
+	t.Setenv("REDIS_URL", "redis://test")
+	t.Setenv("MASTER_KEY", "testkey")
+	t.Setenv("SESSION_SECRET", "testsecret")
+	t.Setenv("ADMIN_EMAIL", "admin@example.com")
+	t.Setenv("ADMIN_PASSWORD_HASH", "testhash")
 
-	_, err := Load()
+	cfg, err := Load()
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
+	}
+	if cfg.HTTPAddr != ":9000" {
+		t.Errorf("expected HTTPAddr=:9000, got=%s", cfg.HTTPAddr)
 	}
 }
 
 func TestLoad_Defaults(t *testing.T) {
-	os.Setenv("DATABASE_URL", "postgres://test")
-	os.Setenv("REDIS_URL", "redis://test")
-	os.Setenv("MASTER_KEY", "testkey")
-	os.Setenv("SESSION_SECRET", "testsecret")
-	os.Setenv("ADMIN_EMAIL", "admin@example.com")
-	os.Setenv("ADMIN_PASSWORD_HASH", "testhash")
-	defer func() {
-		os.Unsetenv("DATABASE_URL")
-		os.Unsetenv("REDIS_URL")
-		os.Unsetenv("MASTER_KEY")
-		os.Unsetenv("SESSION_SECRET")
-		os.Unsetenv("ADMIN_EMAIL")
-		os.Unsetenv("ADMIN_PASSWORD_HASH")
-	}()
+	t.Setenv("DATABASE_URL", "postgres://test")
+	t.Setenv("REDIS_URL", "redis://test")
+	t.Setenv("MASTER_KEY", "testkey")
+	t.Setenv("SESSION_SECRET", "testsecret")
+	t.Setenv("ADMIN_EMAIL", "admin@example.com")
+	t.Setenv("ADMIN_PASSWORD_HASH", "testhash")
 
 	cfg, err := Load()
 	if err != nil {
@@ -170,46 +147,25 @@ func TestLoad_Defaults(t *testing.T) {
 }
 
 func TestLoadOverrides(t *testing.T) {
-	os.Setenv("DATABASE_URL", "postgres://test")
-	os.Setenv("REDIS_URL", "redis://test")
-	os.Setenv("MASTER_KEY", "testkey")
-	os.Setenv("SESSION_SECRET", "testsecret")
-	os.Setenv("ADMIN_EMAIL", "admin@example.com")
-	os.Setenv("ADMIN_PASSWORD_HASH", "testhash")
-	os.Setenv("APP_ENV", "production")
-	os.Setenv("HTTP_ADDR", ":3000")
-	os.Setenv("PUBLIC_BASE_URL", "https://example.com")
-	os.Setenv("LLM_MODE", "real")
-	os.Setenv("WA_MODE", "real")
-	os.Setenv("SHEETS_MODE", "real")
-	os.Setenv("ANTHROPIC_MODEL", "claude-opus-4-8")
-	os.Setenv("ANTHROPIC_FALLBACK_MODEL", "claude-sonnet-4-6")
-	os.Setenv("WA_GRAPH_VERSION", "v24.0")
-	os.Setenv("FIRST_FOLLOWUP_HOURS", "24")
-	os.Setenv("TAKEOVER_HOURS", "36")
-	os.Setenv("WA_TEMPLATE_FOLLOWUP", "custom_followup")
-	os.Setenv("WA_TEMPLATE_BRIEF", "custom_brief")
-	defer func() {
-		os.Unsetenv("DATABASE_URL")
-		os.Unsetenv("REDIS_URL")
-		os.Unsetenv("MASTER_KEY")
-		os.Unsetenv("SESSION_SECRET")
-		os.Unsetenv("ADMIN_EMAIL")
-		os.Unsetenv("ADMIN_PASSWORD_HASH")
-		os.Unsetenv("APP_ENV")
-		os.Unsetenv("HTTP_ADDR")
-		os.Unsetenv("PUBLIC_BASE_URL")
-		os.Unsetenv("LLM_MODE")
-		os.Unsetenv("WA_MODE")
-		os.Unsetenv("SHEETS_MODE")
-		os.Unsetenv("ANTHROPIC_MODEL")
-		os.Unsetenv("ANTHROPIC_FALLBACK_MODEL")
-		os.Unsetenv("WA_GRAPH_VERSION")
-		os.Unsetenv("FIRST_FOLLOWUP_HOURS")
-		os.Unsetenv("TAKEOVER_HOURS")
-		os.Unsetenv("WA_TEMPLATE_FOLLOWUP")
-		os.Unsetenv("WA_TEMPLATE_BRIEF")
-	}()
+	t.Setenv("DATABASE_URL", "postgres://test")
+	t.Setenv("REDIS_URL", "redis://test")
+	t.Setenv("MASTER_KEY", "testkey")
+	t.Setenv("SESSION_SECRET", "testsecret")
+	t.Setenv("ADMIN_EMAIL", "admin@example.com")
+	t.Setenv("ADMIN_PASSWORD_HASH", "testhash")
+	t.Setenv("APP_ENV", "production")
+	t.Setenv("HTTP_ADDR", ":3000")
+	t.Setenv("PUBLIC_BASE_URL", "https://example.com")
+	t.Setenv("LLM_MODE", "real")
+	t.Setenv("WA_MODE", "real")
+	t.Setenv("SHEETS_MODE", "real")
+	t.Setenv("ANTHROPIC_MODEL", "claude-opus-4-8")
+	t.Setenv("ANTHROPIC_FALLBACK_MODEL", "claude-sonnet-4-6")
+	t.Setenv("WA_GRAPH_VERSION", "v24.0")
+	t.Setenv("FIRST_FOLLOWUP_HOURS", "24")
+	t.Setenv("TAKEOVER_HOURS", "36")
+	t.Setenv("WA_TEMPLATE_FOLLOWUP", "custom_followup")
+	t.Setenv("WA_TEMPLATE_BRIEF", "custom_brief")
 
 	cfg, err := Load()
 	if err != nil {

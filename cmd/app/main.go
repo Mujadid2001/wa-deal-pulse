@@ -70,18 +70,24 @@ func runServe() {
 		IdleTimeout:       60 * time.Second,
 	}
 
+	serverErr := make(chan error, 1)
 	go func() {
 		logger.Info("server listening", slog.String("addr", cfg.HTTPAddr))
 		if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-			logger.Error("server failed", slog.String("error", err.Error()))
+			serverErr <- err
 		}
 	}()
 
 	quit := make(chan os.Signal, 1)
 	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
-	<-quit
 
-	logger.Info("shutting down server...")
+	select {
+	case err := <-serverErr:
+		logger.Error("server failed", slog.String("error", err.Error()))
+		os.Exit(1)
+	case <-quit:
+		logger.Info("shutting down server...")
+	}
 
 	shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer shutdownCancel()

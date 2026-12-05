@@ -6,8 +6,8 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/gin-gonic/gin"
 	"github.com/Mujadid2001/wa-deal-pulse/internal/config"
+	"github.com/gin-gonic/gin"
 )
 
 type HTTPX struct {
