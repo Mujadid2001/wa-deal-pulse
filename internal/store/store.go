@@ -20,10 +20,12 @@ type DB struct {
 	Pool *pgxpool.Pool
 }
 
+var errInvalidDatabaseURL = errors.New("invalid configuration")
+
 func Connect(ctx context.Context, url string) (*DB, error) {
 	cfg, err := pgxpool.ParseConfig(url)
 	if err != nil {
-		return nil, fmt.Errorf("parse database url: invalid configuration")
+		return nil, fmt.Errorf("parse database url: %w", errInvalidDatabaseURL)
 	}
 	cfg.MaxConns = 10
 
