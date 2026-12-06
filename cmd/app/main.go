@@ -10,9 +10,15 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/Mujadid2001/wa-deal-pulse/internal/clock"
 	"github.com/Mujadid2001/wa-deal-pulse/internal/config"
+	"github.com/Mujadid2001/wa-deal-pulse/internal/crypto"
 	"github.com/Mujadid2001/wa-deal-pulse/internal/httpx"
+	"github.com/Mujadid2001/wa-deal-pulse/internal/jobs"
 	"github.com/Mujadid2001/wa-deal-pulse/internal/store"
+	"github.com/Mujadid2001/wa-deal-pulse/internal/webhook"
+	"github.com/riverqueue/river"
+	"github.com/riverqueue/river/riverdriver/riverpgxv5"
 )
 
 func main() {
@@ -46,6 +52,18 @@ func runMigrate() {
 		fmt.Fprintf(os.Stderr, "migration failed: %s\n", err)
 		os.Exit(1)
 	}
+
+	db, err := store.Connect(ctx, dbURL)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "database connection failed: %s\n", err)
+		os.Exit(1)
+	}
+	defer db.Close()
+
+	if err := jobs.MigrateRiver(ctx, db.Pool); err != nil {
+		fmt.Fprintf(os.Stderr, "river migration failed: %s\n", err)
+		os.Exit(1)
+	}
 	fmt.Println("migrations applied")
 }
 
@@ -59,7 +77,42 @@ func runServe() {
 	logger := setupLogger(cfg)
 	logger.Info("starting server", slog.String("addr", cfg.HTTPAddr))
 
-	router := httpx.NewRouter(*cfg, logger)
+	startupCtx, startupCancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer startupCancel()
+
+	db, err := store.Connect(startupCtx, cfg.DatabaseURL)
+	if err != nil {
+		logger.Error("database connection failed", slog.String("error", err.Error()))
+		os.Exit(1)
+	}
+	defer db.Close()
+
+	if err := jobs.MigrateRiver(startupCtx, db.Pool); err != nil {
+		logger.Error("river migration failed", slog.String("error", err.Error()))
+		os.Exit(1)
+	}
+
+	keyring, err := crypto.NewKeyring(cfg.MasterKey)
+	if err != nil {
+		logger.Error("invalid master key", slog.String("error", err.Error()))
+		os.Exit(1)
+	}
+
+	riverClient, err := river.NewClient(riverpgxv5.New(db.Pool), &river.Config{Logger: logger})
+	if err != nil {
+		logger.Error("river client failed", slog.String("error", err.Error()))
+		os.Exit(1)
+	}
+
+	webhookHandler := &webhook.Handler{
+		DB:       db,
+		Keyring:  keyring,
+		Enqueuer: jobs.NewRiverEnqueuer(riverClient),
+		Clock:    clock.RealClock{},
+		Logger:   logger,
+	}
+
+	router := httpx.NewRouter(*cfg, logger, webhookHandler)
 
 	server := &http.Server{
 		Addr:              cfg.HTTPAddr,
