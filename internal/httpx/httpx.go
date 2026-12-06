@@ -15,7 +15,12 @@ type HTTPX struct {
 	logger *slog.Logger
 }
 
-func NewRouter(cfg config.Config, logger *slog.Logger) *gin.Engine {
+type WebhookHandler interface {
+	Get(c *gin.Context)
+	Post(c *gin.Context)
+}
+
+func NewRouter(cfg config.Config, logger *slog.Logger, webhooks ...WebhookHandler) *gin.Engine {
 	gin.SetMode(gin.ReleaseMode)
 	engine := gin.New()
 
@@ -26,6 +31,11 @@ func NewRouter(cfg config.Config, logger *slog.Logger) *gin.Engine {
 	engine.GET("/healthz", func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"status": "ok"})
 	})
+
+	if len(webhooks) > 0 && webhooks[0] != nil {
+		engine.GET("/webhooks/whatsapp/:token", webhooks[0].Get)
+		engine.POST("/webhooks/whatsapp/:token", webhooks[0].Post)
+	}
 
 	return engine
 }

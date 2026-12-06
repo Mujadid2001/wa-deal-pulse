@@ -38,6 +38,53 @@ func TestHealthz(t *testing.T) {
 	}
 }
 
+type stubWebhook struct {
+	getCalled  bool
+	postCalled bool
+}
+
+func (s *stubWebhook) Get(c *gin.Context) {
+	s.getCalled = true
+	c.Status(http.StatusOK)
+}
+
+func (s *stubWebhook) Post(c *gin.Context) {
+	s.postCalled = true
+	c.Status(http.StatusOK)
+}
+
+func TestWebhookRoutes(t *testing.T) {
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	handler := &stubWebhook{}
+	router := NewRouter(config.Config{}, logger, handler)
+
+	for _, method := range []string{http.MethodGet, http.MethodPost} {
+		req := httptest.NewRequest(method, "/webhooks/whatsapp/token", nil)
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, req)
+
+		if w.Code != http.StatusOK {
+			t.Errorf("%s status = %d, want %d", method, w.Code, http.StatusOK)
+		}
+	}
+	if !handler.getCalled || !handler.postCalled {
+		t.Fatalf("webhook handler not called: get=%v post=%v", handler.getCalled, handler.postCalled)
+	}
+}
+
+func TestNoWebhookRoutesWithoutHandler(t *testing.T) {
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	router := NewRouter(config.Config{}, logger)
+
+	req := httptest.NewRequest(http.MethodPost, "/webhooks/whatsapp/token", nil)
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+
+	if w.Code != http.StatusNotFound {
+		t.Errorf("status = %d, want %d", w.Code, http.StatusNotFound)
+	}
+}
+
 func TestPanicRecovery(t *testing.T) {
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	router := NewRouter(config.Config{}, logger)
