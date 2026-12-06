@@ -4,6 +4,8 @@ import (
 	"context"
 	"os"
 	"testing"
+
+	"github.com/google/uuid"
 )
 
 func newTestDB(t *testing.T) *DB {
@@ -47,4 +49,34 @@ func createTestClient(t *testing.T, db *DB) *Client {
 
 func strPtr(s string) *string {
 	return &s
+}
+
+func createTestNumber(t *testing.T, db *DB, clientID uuid.UUID, phoneNumberID string) *Number {
+	t.Helper()
+
+	n := &Number{ClientID: clientID, PhoneNumberID: phoneNumberID}
+	if err := CreateNumber(context.Background(), db.Pool, n); err != nil {
+		t.Fatalf("create number: %v", err)
+	}
+	return n
+}
+
+func createTestLead(t *testing.T, db *DB, clientID, numberID uuid.UUID, phone string) Lead {
+	t.Helper()
+
+	l, _, err := UpsertLeadByPhone(context.Background(), db.Pool, clientID, numberID, phone, "Test Lead")
+	if err != nil {
+		t.Fatalf("create lead: %v", err)
+	}
+	return l
+}
+
+func createTestConversation(t *testing.T, db *DB, leadID uuid.UUID) Conversation {
+	t.Helper()
+
+	c, err := GetOrCreateConversation(context.Background(), db.Pool, leadID)
+	if err != nil {
+		t.Fatalf("create conversation: %v", err)
+	}
+	return c
 }

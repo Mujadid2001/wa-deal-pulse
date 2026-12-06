@@ -49,3 +49,55 @@ type KnowledgeBase struct {
 	UpdatedAt           time.Time
 	CreatedAt           time.Time
 }
+
+type Lead struct {
+	ID            uuid.UUID
+	ClientID      uuid.UUID
+	NumberID      uuid.UUID
+	Phone         string
+	Name          *string
+	ServiceNeeded *string
+	Budget        *string
+	Urgency       *string
+	Status        string
+	Score         string
+	SheetRow      int
+	LastInboundAt *time.Time
+	UpdatedAt     time.Time
+	CreatedAt     time.Time
+}
+
+type Conversation struct {
+	ID              uuid.UUID
+	LeadID          uuid.UUID
+	TakeoverUntil   *time.Time
+	OptedOut        bool
+	LastInboundAt   *time.Time
+	LastOutboundAt  *time.Time
+	WindowExpiresAt *time.Time
+	CreatedAt       time.Time
+}
+
+type Message struct {
+	ID             uuid.UUID
+	ConversationID uuid.UUID
+	Direction      string
+	SenderType     string
+	MsgType        string
+	Body           string
+	WAMessageID    *string
+	DeliveryStatus *string
+	CreatedAt      time.Time
+}
+
+type FollowUp struct {
+	ID          uuid.UUID
+	LeadID      uuid.UUID
+	Kind        string
+	Anchor      time.Time
+	ScheduledAt time.Time
+	Status      string
+	SkipReason  *string
+	SentAt      *time.Time
+	CreatedAt   time.Time
+}
