@@ -1,0 +1,56 @@
+{
+  "object": "whatsapp_business_account",
+  "entry": [
+    {
+      "id": "102290129340398",
+      "changes": [
+        {
+          "field": "messages",
+          "value": {
+            "messaging_product": "whatsapp",
+            "metadata": {
+              "display_phone_number": "15551234567",
+              "phone_number_id": "123456789012345"
+            },
+            "contacts": [
+              {
+                "profile": {
+                  "name": "Carol"
+                },
+                "wa_id": "15550003333"
+              },
+              {
+                "profile": {
+                  "name": "Dave"
+                },
+                "wa_id": "15550004444"
+              }
+            ],
+            "messages": [
+              {
+                "from": "15550003333",
+                "id": "wamid.multi.001",
+                "timestamp": "1700000400",
+                "text": {
+                  "body": "How much for a kitchen?"
+                },
+                "type": "text"
+              },
+              {
+                "from": "15550004444",
+                "id": "wamid.multi.002",
+                "timestamp": "1700000401",
+                "type": "audio",
+                "audio": {
+                  "id": "audio-123",
+                  "mime_type": "audio/ogg",
+                  "voice": true
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
