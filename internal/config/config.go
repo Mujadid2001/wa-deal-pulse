@@ -59,6 +59,15 @@ func Load() (*Config, error) {
 		return nil, fmt.Errorf("missing required environment variables: %v", missing)
 	}
 
+	firstFollowupHours, err := getEnvInt("FIRST_FOLLOWUP_HOURS", 22)
+	if err != nil {
+		return nil, err
+	}
+	takeoverHours, err := getEnvInt("TAKEOVER_HOURS", 24)
+	if err != nil {
+		return nil, err
+	}
+
 	var port string
 	if port = os.Getenv("PORT"); port != "" {
 		return &Config{
@@ -80,8 +89,8 @@ func Load() (*Config, error) {
 			AnthropicFallback:  getEnv("ANTHROPIC_FALLBACK_MODEL", "claude-sonnet-5-5"),
 			WAGraphVersion:     getEnv("WA_GRAPH_VERSION", "v23.0"),
 			GoogleSAJSONB64:    getEnv("GOOGLE_SA_JSON_B64", ""),
-			FirstFollowupHours: getEnvInt("FIRST_FOLLOWUP_HOURS", 22),
-			TakeoverHours:      getEnvInt("TAKEOVER_HOURS", 24),
+			FirstFollowupHours: firstFollowupHours,
+			TakeoverHours:      takeoverHours,
 			WATemplateFollowup: getEnv("WA_TEMPLATE_FOLLOWUP", "followup_nudge"),
 			WATemplateBrief:    getEnv("WA_TEMPLATE_BRIEF", "daily_brief"),
 			LLMFallbackText:    getEnv("LLM_FALLBACK_TEXT", "Thanks for your message! A team member will reply shortly."),
@@ -107,8 +116,8 @@ func Load() (*Config, error) {
 		AnthropicFallback:  getEnv("ANTHROPIC_FALLBACK_MODEL", "claude-sonnet-5-5"),
 		WAGraphVersion:     getEnv("WA_GRAPH_VERSION", "v23.0"),
 		GoogleSAJSONB64:    getEnv("GOOGLE_SA_JSON_B64", ""),
-		FirstFollowupHours: getEnvInt("FIRST_FOLLOWUP_HOURS", 22),
-		TakeoverHours:      getEnvInt("TAKEOVER_HOURS", 24),
+		FirstFollowupHours: firstFollowupHours,
+		TakeoverHours:      takeoverHours,
 		WATemplateFollowup: getEnv("WA_TEMPLATE_FOLLOWUP", "followup_nudge"),
 		WATemplateBrief:    getEnv("WA_TEMPLATE_BRIEF", "daily_brief"),
 		LLMFallbackText:    getEnv("LLM_FALLBACK_TEXT", "Thanks for your message! A team member will reply shortly."),
@@ -122,11 +131,14 @@ func getEnv(key, defaultVal string) string {
 	return defaultVal
 }
 
-func getEnvInt(key string, defaultVal int) int {
-	if value := os.Getenv(key); value != "" {
-		if intVal, err := strconv.Atoi(value); err == nil {
-			return intVal
-		}
+func getEnvInt(key string, defaultVal int) (int, error) {
+	value := os.Getenv(key)
+	if value == "" {
+		return defaultVal, nil
 	}
-	return defaultVal
+	intVal, err := strconv.Atoi(value)
+	if err != nil {
+		return 0, fmt.Errorf("parse %s: %w", key, err)
+	}
+	return intVal, nil
 }

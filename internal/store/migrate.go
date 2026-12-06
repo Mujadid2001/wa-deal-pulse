@@ -14,12 +14,16 @@ import (
 var migrationsFS embed.FS
 
 // Migrate applies all embedded goose migrations to the given database URL.
-func Migrate(ctx context.Context, dbURL string) error {
+func Migrate(ctx context.Context, dbURL string) (err error) {
 	db, err := sql.Open("pgx", dbURL)
 	if err != nil {
 		return fmt.Errorf("open database: %w", err)
 	}
-	defer db.Close()
+	defer func() {
+		if closeErr := db.Close(); closeErr != nil && err == nil {
+			err = fmt.Errorf("close database: %w", closeErr)
+		}
+	}()
 
 	goose.SetBaseFS(migrationsFS)
 	if err := goose.SetDialect("postgres"); err != nil {

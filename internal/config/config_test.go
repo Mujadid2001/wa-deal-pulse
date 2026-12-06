@@ -83,6 +83,20 @@ func TestLoad_RequiredVarsMissing_AllTogether(t *testing.T) {
 	}
 }
 
+func TestLoad_InvalidIntReturnsError(t *testing.T) {
+	t.Setenv("DATABASE_URL", "postgres://test")
+	t.Setenv("REDIS_URL", "redis://test")
+	t.Setenv("MASTER_KEY", "testkey")
+	t.Setenv("SESSION_SECRET", "testsecret")
+	t.Setenv("ADMIN_EMAIL", "admin@example.com")
+	t.Setenv("ADMIN_PASSWORD_HASH", "testhash")
+	t.Setenv("FIRST_FOLLOWUP_HOURS", "not-a-number")
+
+	if _, err := Load(); err == nil {
+		t.Fatal("expected error for invalid FIRST_FOLLOWUP_HOURS, got nil")
+	}
+}
+
 func TestLoad_PORTOverridesHTTPAddr(t *testing.T) {
 	t.Setenv("PORT", "9000")
 	t.Setenv("DATABASE_URL", "postgres://test")

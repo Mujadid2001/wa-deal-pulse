@@ -1,6 +1,7 @@
 package httpx
 
 import (
+	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -9,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/Mujadid2001/wa-deal-pulse/internal/config"
+	"github.com/gin-gonic/gin"
 )
 
 func TestHealthz(t *testing.T) {
@@ -33,5 +35,25 @@ func TestHealthz(t *testing.T) {
 	expectedBody := `{"status":"ok"}`
 	if strings.TrimSpace(w.Body.String()) != expectedBody {
 		t.Errorf("expected body %q, got %q", expectedBody, w.Body.String())
+	}
+}
+
+func TestPanicRecovery(t *testing.T) {
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	router := NewRouter(config.Config{}, logger)
+	router.GET("/panic", func(c *gin.Context) {
+		panic("boom")
+	})
+
+	req := httptest.NewRequest("GET", "/panic", nil)
+	w := httptest.NewRecorder()
+
+	router.ServeHTTP(w, req)
+
+	if w.Code != http.StatusInternalServerError {
+		t.Errorf("expected status 500, got %d", w.Code)
+	}
+	if strings.Contains(w.Body.String(), "boom") {
+		t.Errorf("response leaked panic value: %q", w.Body.String())
 	}
 }

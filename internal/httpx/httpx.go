@@ -21,7 +21,7 @@ func NewRouter(cfg config.Config, logger *slog.Logger) *gin.Engine {
 
 	engine.Use(requestIDMiddleware())
 	engine.Use(accessLogMiddleware(logger))
-	engine.Use(panicRecoveryMiddleware())
+	engine.Use(panicRecoveryMiddleware(logger))
 
 	engine.GET("/healthz", func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"status": "ok"})
@@ -70,10 +70,16 @@ func accessLogMiddleware(logger *slog.Logger) gin.HandlerFunc {
 	}
 }
 
-func panicRecoveryMiddleware() gin.HandlerFunc {
+func panicRecoveryMiddleware(logger *slog.Logger) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		defer func() {
-			if err := recover(); err != nil {
+			if recovered := recover(); recovered != nil {
+				requestID, _ := c.Get("request_id")
+				logger.Error("panic recovered",
+					slog.String("method", c.Request.Method),
+					slog.Any("request_id", requestID),
+					slog.String("panic_type", fmt.Sprintf("%T", recovered)),
+				)
 				c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"error": "internal server error"})
 			}
 		}()
