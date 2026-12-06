@@ -85,7 +85,7 @@ func TestGetLeadAndGetLeadByPhone(t *testing.T) {
 	number := createTestNumber(t, db, client.ID, "pn-lead-3")
 	lead := createTestLead(t, db, client.ID, number.ID, "+3333333")
 
-	byID, err := GetLead(ctx, db.Pool, lead.ID)
+	byID, err := GetLead(ctx, db.Pool, client.ID, lead.ID)
 	if err != nil {
 		t.Fatalf("get lead: %v", err)
 	}
@@ -101,8 +101,12 @@ func TestGetLeadAndGetLeadByPhone(t *testing.T) {
 		t.Errorf("id = %v, want %v", byPhone.ID, lead.ID)
 	}
 
-	if _, err := GetLead(ctx, db.Pool, uuid.New()); !errors.Is(err, ErrNotFound) {
+	if _, err := GetLead(ctx, db.Pool, client.ID, uuid.New()); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("error = %v, want ErrNotFound", err)
+	}
+	other := createTestClient(t, db)
+	if _, err := GetLead(ctx, db.Pool, other.ID, lead.ID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("wrong client error = %v, want ErrNotFound", err)
 	}
 	if _, err := GetLeadByPhone(ctx, db.Pool, client.ID, "+missing"); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("error = %v, want ErrNotFound", err)
@@ -118,7 +122,7 @@ func TestUpdateLeadExtractionNeverErasesKnownValues(t *testing.T) {
 
 	name := "Carol"
 	service := "plumbing"
-	err := UpdateLeadExtraction(ctx, db.Pool, lead.ID, LeadUpdate{
+	err := UpdateLeadExtraction(ctx, db.Pool, client.ID, lead.ID, LeadUpdate{
 		Name:          &name,
 		ServiceNeeded: &service,
 		Status:        LeadQualifying,
@@ -129,12 +133,12 @@ func TestUpdateLeadExtractionNeverErasesKnownValues(t *testing.T) {
 	}
 
 	budget := "high"
-	err = UpdateLeadExtraction(ctx, db.Pool, lead.ID, LeadUpdate{Budget: &budget})
+	err = UpdateLeadExtraction(ctx, db.Pool, client.ID, lead.ID, LeadUpdate{Budget: &budget})
 	if err != nil {
 		t.Fatalf("update extraction again: %v", err)
 	}
 
-	got, err := GetLead(ctx, db.Pool, lead.ID)
+	got, err := GetLead(ctx, db.Pool, client.ID, lead.ID)
 	if err != nil {
 		t.Fatalf("get lead: %v", err)
 	}
@@ -154,7 +158,7 @@ func TestUpdateLeadExtractionNeverErasesKnownValues(t *testing.T) {
 		t.Errorf("score = %q, want warm", got.Score)
 	}
 
-	if err := UpdateLeadExtraction(ctx, db.Pool, uuid.New(), LeadUpdate{Status: LeadCold}); !errors.Is(err, ErrNotFound) {
+	if err := UpdateLeadExtraction(ctx, db.Pool, client.ID, uuid.New(), LeadUpdate{Status: LeadCold}); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("error = %v, want ErrNotFound", err)
 	}
 }
@@ -166,14 +170,14 @@ func TestSetLeadStatusAndSheetRow(t *testing.T) {
 	number := createTestNumber(t, db, client.ID, "pn-lead-5")
 	lead := createTestLead(t, db, client.ID, number.ID, "+5555555")
 
-	if err := SetLeadStatus(ctx, db.Pool, lead.ID, LeadQualified); err != nil {
+	if err := SetLeadStatus(ctx, db.Pool, client.ID, lead.ID, LeadQualified); err != nil {
 		t.Fatalf("set lead status: %v", err)
 	}
-	if err := SetSheetRow(ctx, db.Pool, lead.ID, 42); err != nil {
+	if err := SetSheetRow(ctx, db.Pool, client.ID, lead.ID, 42); err != nil {
 		t.Fatalf("set sheet row: %v", err)
 	}
 
-	got, err := GetLead(ctx, db.Pool, lead.ID)
+	got, err := GetLead(ctx, db.Pool, client.ID, lead.ID)
 	if err != nil {
 		t.Fatalf("get lead: %v", err)
 	}
@@ -184,10 +188,10 @@ func TestSetLeadStatusAndSheetRow(t *testing.T) {
 		t.Errorf("sheet_row = %d, want 42", got.SheetRow)
 	}
 
-	if err := SetLeadStatus(ctx, db.Pool, uuid.New(), LeadCold); !errors.Is(err, ErrNotFound) {
+	if err := SetLeadStatus(ctx, db.Pool, client.ID, uuid.New(), LeadCold); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("error = %v, want ErrNotFound", err)
 	}
-	if err := SetSheetRow(ctx, db.Pool, uuid.New(), 1); !errors.Is(err, ErrNotFound) {
+	if err := SetSheetRow(ctx, db.Pool, client.ID, uuid.New(), 1); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("error = %v, want ErrNotFound", err)
 	}
 }
@@ -211,7 +215,7 @@ func TestListLeadsFilterAndPaging(t *testing.T) {
 		}
 	}
 
-	if err := SetLeadStatus(ctx, db.Pool, second.ID, LeadQualified); err != nil {
+	if err := SetLeadStatus(ctx, db.Pool, client.ID, second.ID, LeadQualified); err != nil {
 		t.Fatalf("set status: %v", err)
 	}
 

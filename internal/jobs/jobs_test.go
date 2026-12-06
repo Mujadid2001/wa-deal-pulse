@@ -30,10 +30,16 @@ func TestJobKinds(t *testing.T) {
 
 func TestFollowUpRunAt(t *testing.T) {
 	anchor := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
-	job := FollowUp{LeadID: uuid.New(), FollowUpKind: "first", Anchor: anchor}
+	scheduled := anchor.Add(22 * time.Hour)
+	job := FollowUp{
+		LeadID:       uuid.New(),
+		FollowUpKind: "first",
+		Anchor:       anchor,
+		ScheduledAt:  scheduled,
+	}
 
-	if got := job.RunAt(); !got.Equal(anchor) {
-		t.Fatalf("RunAt() = %s, want %s", got, anchor)
+	if got := job.RunAt(); !got.Equal(scheduled) {
+		t.Fatalf("RunAt() = %s, want %s", got, scheduled)
 	}
 }
 

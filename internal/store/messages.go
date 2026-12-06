@@ -81,10 +81,16 @@ func ListRecentMessages(ctx context.Context, q Querier, conversationID uuid.UUID
 	return messages, nil
 }
 
-func GetMessageByWAID(ctx context.Context, q Querier, waMessageID string) (*Message, error) {
+func GetMessageByWAID(ctx context.Context, q Querier, clientID uuid.UUID, waMessageID string) (*Message, error) {
 	var m Message
 	if err := scanMessage(q.QueryRow(ctx,
-		`SELECT `+messageColumns+` FROM messages WHERE wa_message_id = $1`, waMessageID), &m); err != nil {
+		`SELECT `+messageColumns+` FROM messages
+		 WHERE wa_message_id = $2
+		   AND conversation_id IN (
+			SELECT c.id FROM conversations c
+			JOIN leads l ON l.id = c.lead_id
+			WHERE l.client_id = $1
+		   )`, clientID, waMessageID), &m); err != nil {
 		return nil, mapNoRows(err)
 	}
 	return &m, nil
@@ -116,9 +122,15 @@ func HasOutboundAfter(ctx context.Context, q Querier, conversationID uuid.UUID, 
 	return exists, nil
 }
 
-func UpdateDeliveryStatus(ctx context.Context, q Querier, waMessageID, status string) error {
+func UpdateDeliveryStatus(ctx context.Context, q Querier, clientID uuid.UUID, waMessageID, status string) error {
 	tag, err := q.Exec(ctx,
-		`UPDATE messages SET delivery_status = $2 WHERE wa_message_id = $1`, waMessageID, status)
+		`UPDATE messages SET delivery_status = $3
+		 WHERE wa_message_id = $2
+		   AND conversation_id IN (
+			SELECT c.id FROM conversations c
+			JOIN leads l ON l.id = c.lead_id
+			WHERE l.client_id = $1
+		   )`, clientID, waMessageID, status)
 	if err != nil {
 		return fmt.Errorf("update delivery status: %w", err)
 	}

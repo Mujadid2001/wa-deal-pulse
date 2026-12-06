@@ -1,6 +1,7 @@
 package httpx
 
 import (
+	"bytes"
 	"io"
 	"log/slog"
 	"net/http"
@@ -69,6 +70,23 @@ func TestWebhookRoutes(t *testing.T) {
 	}
 	if !handler.getCalled || !handler.postCalled {
 		t.Fatalf("webhook handler not called: get=%v post=%v", handler.getCalled, handler.postCalled)
+	}
+}
+
+func TestAccessLogRedactsPathParameters(t *testing.T) {
+	var buf bytes.Buffer
+	logger := slog.New(slog.NewJSONHandler(&buf, nil))
+	handler := &stubWebhook{}
+	router := NewRouter(config.Config{}, logger, handler)
+
+	req := httptest.NewRequest(http.MethodGet, "/webhooks/whatsapp/secret-token", nil)
+	router.ServeHTTP(httptest.NewRecorder(), req)
+
+	if strings.Contains(buf.String(), "secret-token") {
+		t.Fatalf("access log leaked path parameter: %s", buf.String())
+	}
+	if !strings.Contains(buf.String(), "/webhooks/whatsapp/:token") {
+		t.Fatalf("access log missing route pattern: %s", buf.String())
 	}
 }
 

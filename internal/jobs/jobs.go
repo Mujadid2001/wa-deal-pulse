@@ -41,11 +41,12 @@ type FollowUp struct {
 	LeadID       uuid.UUID
 	FollowUpKind string
 	Anchor       time.Time
+	ScheduledAt  time.Time
 }
 
 func (FollowUp) Kind() string { return "follow_up" }
 
-func (f FollowUp) RunAt() time.Time { return f.Anchor }
+func (f FollowUp) RunAt() time.Time { return f.ScheduledAt }
 
 type SyncLead struct {
 	LeadID uuid.UUID

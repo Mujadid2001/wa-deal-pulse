@@ -80,6 +80,12 @@ func (h *Handler) Post(c *gin.Context) {
 		return
 	}
 
+	if err := validateEvents(events, number.PhoneNumberID); err != nil {
+		h.Logger.Warn("webhook event rejected", slog.String("error", err.Error()))
+		c.Status(http.StatusBadRequest)
+		return
+	}
+
 	err = h.DB.WithTx(ctx, func(tx pgx.Tx) error {
 		return h.processEvents(ctx, tx, number, events)
 	})
@@ -146,7 +152,7 @@ func (h *Handler) processEvents(ctx context.Context, tx pgx.Tx, number *store.Nu
 				return fmt.Errorf("enqueue classify echo: %w", err)
 			}
 		case wa.EventStatus:
-			if err := store.UpdateDeliveryStatus(ctx, tx, event.WAMessageID, event.Status); err != nil &&
+			if err := store.UpdateDeliveryStatus(ctx, tx, number.ClientID, event.WAMessageID, event.Status); err != nil &&
 				!errors.Is(err, store.ErrNotFound) {
 				return fmt.Errorf("update delivery status: %w", err)
 			}
@@ -158,7 +164,7 @@ func (h *Handler) processEvents(ctx context.Context, tx pgx.Tx, number *store.Nu
 
 func (h *Handler) processOwnerCommand(ctx context.Context, tx pgx.Tx, number *store.Number, event wa.Event) error {
 	at := h.eventTime(event.Timestamp)
-	if err := store.TouchOwnerInbound(ctx, tx, number.ID, at); err != nil {
+	if err := store.TouchOwnerInbound(ctx, tx, number.ClientID, number.ID, at); err != nil {
 		return fmt.Errorf("touch owner inbound: %w", err)
 	}
 	if err := h.Enqueuer.EnqueueTx(ctx, tx, jobs.OwnerCommand{
@@ -222,6 +228,21 @@ func (h *Handler) eventTime(timestamp time.Time) time.Time {
 		return h.Clock.Now()
 	}
 	return timestamp
+}
+
+func validateEvents(events []wa.Event, phoneNumberID string) error {
+	for _, event := range events {
+		if event.PhoneNumberID != "" && event.PhoneNumberID != phoneNumberID {
+			return fmt.Errorf("%s event phone number mismatch", event.Kind)
+		}
+		switch event.Kind {
+		case wa.EventInbound, wa.EventEcho:
+			if event.WAMessageID == "" {
+				return fmt.Errorf("%s event missing message id", event.Kind)
+			}
+		}
+	}
+	return nil
 }
 
 func isOwner(number *store.Number, from string) bool {

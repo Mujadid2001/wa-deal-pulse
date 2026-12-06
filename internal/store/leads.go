@@ -86,10 +86,10 @@ func UpsertLeadByPhone(ctx context.Context, q Querier, clientID, numberID uuid.U
 	return l, inserted, nil
 }
 
-func GetLead(ctx context.Context, q Querier, leadID uuid.UUID) (*Lead, error) {
+func GetLead(ctx context.Context, q Querier, clientID, leadID uuid.UUID) (*Lead, error) {
 	var l Lead
 	if err := scanLead(q.QueryRow(ctx,
-		`SELECT `+leadColumns+` FROM leads WHERE id = $1`, leadID), &l); err != nil {
+		`SELECT `+leadColumns+` FROM leads WHERE id = $2 AND client_id = $1`, clientID, leadID), &l); err != nil {
 		return nil, mapNoRows(err)
 	}
 	return &l, nil
@@ -104,18 +104,18 @@ func GetLeadByPhone(ctx context.Context, q Querier, clientID uuid.UUID, phone st
 	return &l, nil
 }
 
-func UpdateLeadExtraction(ctx context.Context, q Querier, leadID uuid.UUID, update LeadUpdate) error {
+func UpdateLeadExtraction(ctx context.Context, q Querier, clientID, leadID uuid.UUID, update LeadUpdate) error {
 	tag, err := q.Exec(ctx,
 		`UPDATE leads SET
-			name = COALESCE($2, name),
-			service_needed = COALESCE($3, service_needed),
-			budget = COALESCE($4, budget),
-			urgency = COALESCE($5, urgency),
-			status = COALESCE(NULLIF($6, ''), status),
-			score = COALESCE(NULLIF($7, ''), score),
+			name = COALESCE($3, name),
+			service_needed = COALESCE($4, service_needed),
+			budget = COALESCE($5, budget),
+			urgency = COALESCE($6, urgency),
+			status = COALESCE(NULLIF($7, ''), status),
+			score = COALESCE(NULLIF($8, ''), score),
 			updated_at = now()
-		 WHERE id = $1`,
-		leadID, update.Name, update.ServiceNeeded, update.Budget, update.Urgency,
+		 WHERE id = $2 AND client_id = $1`,
+		clientID, leadID, update.Name, update.ServiceNeeded, update.Budget, update.Urgency,
 		update.Status, update.Score,
 	)
 	if err != nil {
@@ -127,9 +127,10 @@ func UpdateLeadExtraction(ctx context.Context, q Querier, leadID uuid.UUID, upda
 	return nil
 }
 
-func SetLeadStatus(ctx context.Context, q Querier, leadID uuid.UUID, status string) error {
+func SetLeadStatus(ctx context.Context, q Querier, clientID, leadID uuid.UUID, status string) error {
 	tag, err := q.Exec(ctx,
-		`UPDATE leads SET status = $2, updated_at = now() WHERE id = $1`, leadID, status)
+		`UPDATE leads SET status = $3, updated_at = now() WHERE id = $2 AND client_id = $1`,
+		clientID, leadID, status)
 	if err != nil {
 		return fmt.Errorf("set lead status: %w", err)
 	}
@@ -139,9 +140,10 @@ func SetLeadStatus(ctx context.Context, q Querier, leadID uuid.UUID, status stri
 	return nil
 }
 
-func SetSheetRow(ctx context.Context, q Querier, leadID uuid.UUID, row int) error {
+func SetSheetRow(ctx context.Context, q Querier, clientID, leadID uuid.UUID, row int) error {
 	tag, err := q.Exec(ctx,
-		`UPDATE leads SET sheet_row = $2, updated_at = now() WHERE id = $1`, leadID, row)
+		`UPDATE leads SET sheet_row = $3, updated_at = now() WHERE id = $2 AND client_id = $1`,
+		clientID, leadID, row)
 	if err != nil {
 		return fmt.Errorf("set sheet row: %w", err)
 	}

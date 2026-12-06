@@ -26,6 +26,7 @@ const (
 	appSecret     = "test-app-secret"
 	ownerPhone    = "15559999999"
 	customerPhone = "15550001111"
+	testDBLockKey = int64(0x77615f74657374)
 )
 
 type testEnv struct {
@@ -47,15 +48,17 @@ func newTestEnv(t *testing.T) *testEnv {
 	}
 
 	ctx := context.Background()
-	if err := store.Migrate(ctx, url); err != nil {
-		t.Fatalf("migrate: %v", err)
-	}
-
 	db, err := store.Connect(ctx, url)
 	if err != nil {
 		t.Fatalf("connect: %v", err)
 	}
 	t.Cleanup(db.Close)
+
+	lockTestDB(t, db)
+
+	if err := store.Migrate(ctx, url); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
 
 	if _, err := db.Pool.Exec(ctx,
 		`TRUNCATE clients, whatsapp_numbers, client_secrets, knowledge_bases,
@@ -106,6 +109,26 @@ func newTestEnv(t *testing.T) *testEnv {
 		number:   number,
 		clock:    clock,
 	}
+}
+
+func lockTestDB(t *testing.T, db *store.DB) {
+	t.Helper()
+
+	ctx := context.Background()
+	conn, err := db.Pool.Acquire(ctx)
+	if err != nil {
+		t.Fatalf("acquire test lock connection: %v", err)
+	}
+	if _, err := conn.Exec(ctx, `SELECT pg_advisory_lock($1)`, testDBLockKey); err != nil {
+		conn.Release()
+		t.Fatalf("lock test database: %v", err)
+	}
+	t.Cleanup(func() {
+		if _, err := conn.Exec(context.Background(), `SELECT pg_advisory_unlock($1)`, testDBLockKey); err != nil {
+			t.Errorf("unlock test database: %v", err)
+		}
+		conn.Release()
+	})
 }
 
 func (e *testEnv) router() *gin.Engine {

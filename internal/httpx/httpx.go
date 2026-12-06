@@ -60,7 +60,10 @@ func accessLogMiddleware(logger *slog.Logger) gin.HandlerFunc {
 		start := time.Now()
 		c.Next()
 
-		path := c.Request.URL.Path
+		path := c.FullPath()
+		if path == "" {
+			path = c.Request.URL.Path
+		}
 		status := c.Writer.Status()
 		duration := time.Since(start)
 		var requestIDStr string

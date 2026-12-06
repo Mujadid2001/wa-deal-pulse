@@ -74,6 +74,42 @@ func TestPostRejectsMalformedPayload(t *testing.T) {
 	}
 }
 
+func TestPostRejectsMissingMessageID(t *testing.T) {
+	env := newTestEnv(t)
+	body := []byte(strings.Replace(
+		string(readFixture(t, "inbound_text.json")),
+		`"id": "wamid.HBgLMTU1NTAwMDExMTEVAgASGBQzQkQ0NkQ1RkQxQjM4RjY5QTESEA==",`,
+		`"id": "",`, 1))
+
+	if rec := env.postValid(t, body); rec.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want %d", rec.Code, http.StatusBadRequest)
+	}
+	if got := env.countRows(t, "messages"); got != 0 {
+		t.Fatalf("messages = %d, want 0", got)
+	}
+	if env.enqueuer.Len() != 0 {
+		t.Fatalf("enqueued = %d, want 0", env.enqueuer.Len())
+	}
+}
+
+func TestPostRejectsPhoneNumberMismatch(t *testing.T) {
+	env := newTestEnv(t)
+	body := []byte(strings.Replace(
+		string(readFixture(t, "inbound_text.json")),
+		`"phone_number_id": "123456789012345"`,
+		`"phone_number_id": "999999999999999"`, 1))
+
+	if rec := env.postValid(t, body); rec.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want %d", rec.Code, http.StatusBadRequest)
+	}
+	if got := env.countRows(t, "messages"); got != 0 {
+		t.Fatalf("messages = %d, want 0", got)
+	}
+	if env.enqueuer.Len() != 0 {
+		t.Fatalf("enqueued = %d, want 0", env.enqueuer.Len())
+	}
+}
+
 func TestPostUnknownToken(t *testing.T) {
 	env := newTestEnv(t)
 	body := readFixture(t, "inbound_text.json")
@@ -240,7 +276,7 @@ func TestPostOwnerCommand(t *testing.T) {
 		t.Fatalf("number id = %s, want %s", job.NumberID, env.number.ID)
 	}
 
-	number, err := store.GetNumber(context.Background(), env.db.Pool, env.number.ID)
+	number, err := store.GetNumber(context.Background(), env.db.Pool, env.client.ID, env.number.ID)
 	if err != nil {
 		t.Fatalf("get number: %v", err)
 	}

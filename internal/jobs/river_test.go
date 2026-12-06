@@ -3,12 +3,14 @@ package jobs
 import (
 	"context"
 	"errors"
+	"os"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/rivertype"
 )
@@ -28,6 +30,34 @@ func (f *fakeRiverInserter) InsertTx(
 		return nil, f.err
 	}
 	return &rivertype.JobInsertResult{}, nil
+}
+
+func TestNewRiverEnqueuer(t *testing.T) {
+	enqueuer := NewRiverEnqueuer(nil)
+	if enqueuer == nil {
+		t.Fatal("NewRiverEnqueuer returned nil")
+	}
+}
+
+func TestMigrateRiver(t *testing.T) {
+	url := os.Getenv("TEST_DATABASE_URL")
+	if url == "" {
+		t.Skip("TEST_DATABASE_URL is not set")
+	}
+
+	ctx := context.Background()
+	pool, err := pgxpool.New(ctx, url)
+	if err != nil {
+		t.Fatalf("connect: %v", err)
+	}
+	defer pool.Close()
+
+	if err := MigrateRiver(ctx, pool); err != nil {
+		t.Fatalf("migrate river: %v", err)
+	}
+	if err := MigrateRiver(ctx, pool); err != nil {
+		t.Fatalf("migrate river again: %v", err)
+	}
 }
 
 func TestRiverEnqueuerImmediateJob(t *testing.T) {
@@ -50,13 +80,19 @@ func TestRiverEnqueuerScheduledJob(t *testing.T) {
 	inserter := &fakeRiverInserter{}
 	enqueuer := &RiverEnqueuer{client: inserter}
 	anchor := time.Date(2026, 2, 3, 4, 5, 6, 0, time.UTC)
-	job := FollowUp{LeadID: uuid.New(), FollowUpKind: "first", Anchor: anchor}
+	scheduled := anchor.Add(22 * time.Hour)
+	job := FollowUp{
+		LeadID:       uuid.New(),
+		FollowUpKind: "first",
+		Anchor:       anchor,
+		ScheduledAt:  scheduled,
+	}
 
 	if err := enqueuer.EnqueueTx(context.Background(), nil, job); err != nil {
 		t.Fatalf("enqueue: %v", err)
 	}
-	if inserter.opts == nil || !inserter.opts.ScheduledAt.Equal(anchor) {
-		t.Fatalf("opts = %+v, want scheduled at %s", inserter.opts, anchor)
+	if inserter.opts == nil || !inserter.opts.ScheduledAt.Equal(scheduled) {
+		t.Fatalf("opts = %+v, want scheduled at %s", inserter.opts, scheduled)
 	}
 }
 

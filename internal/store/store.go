@@ -23,7 +23,7 @@ type DB struct {
 func Connect(ctx context.Context, url string) (*DB, error) {
 	cfg, err := pgxpool.ParseConfig(url)
 	if err != nil {
-		return nil, fmt.Errorf("parse database url: %w", err)
+		return nil, fmt.Errorf("parse database url: invalid configuration")
 	}
 	cfg.MaxConns = 10
 

@@ -35,7 +35,7 @@ func TestInsertMessageAndGetByWAID(t *testing.T) {
 		t.Fatal("expected generated message id")
 	}
 
-	got, err := GetMessageByWAID(ctx, db.Pool, waID)
+	got, err := GetMessageByWAID(ctx, db.Pool, client.ID, waID)
 	if err != nil {
 		t.Fatalf("get message by wa id: %v", err)
 	}
@@ -46,7 +46,7 @@ func TestInsertMessageAndGetByWAID(t *testing.T) {
 		t.Errorf("msg_type = %q, want text", got.MsgType)
 	}
 
-	if _, err := GetMessageByWAID(ctx, db.Pool, "missing"); !errors.Is(err, ErrNotFound) {
+	if _, err := GetMessageByWAID(ctx, db.Pool, client.ID, "missing"); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("error = %v, want ErrNotFound", err)
 	}
 }
@@ -245,11 +245,11 @@ func TestUpdateDeliveryStatus(t *testing.T) {
 		t.Fatalf("insert message: %v", err)
 	}
 
-	if err := UpdateDeliveryStatus(ctx, db.Pool, waID, "delivered"); err != nil {
+	if err := UpdateDeliveryStatus(ctx, db.Pool, client.ID, waID, "delivered"); err != nil {
 		t.Fatalf("update delivery status: %v", err)
 	}
 
-	got, err := GetMessageByWAID(ctx, db.Pool, waID)
+	got, err := GetMessageByWAID(ctx, db.Pool, client.ID, waID)
 	if err != nil {
 		t.Fatalf("get message: %v", err)
 	}
@@ -257,7 +257,15 @@ func TestUpdateDeliveryStatus(t *testing.T) {
 		t.Errorf("delivery_status = %v, want delivered", got.DeliveryStatus)
 	}
 
-	if err := UpdateDeliveryStatus(ctx, db.Pool, "missing", "delivered"); !errors.Is(err, ErrNotFound) {
+	if err := UpdateDeliveryStatus(ctx, db.Pool, client.ID, "missing", "delivered"); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("error = %v, want ErrNotFound", err)
+	}
+
+	other := createTestClient(t, db)
+	if _, err := GetMessageByWAID(ctx, db.Pool, other.ID, waID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("get message wrong client error = %v, want ErrNotFound", err)
+	}
+	if err := UpdateDeliveryStatus(ctx, db.Pool, other.ID, waID, "read"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("update status wrong client error = %v, want ErrNotFound", err)
 	}
 }

@@ -55,10 +55,10 @@ func CreateNumber(ctx context.Context, q Querier, n *Number) error {
 	return nil
 }
 
-func GetNumber(ctx context.Context, q Querier, id uuid.UUID) (*Number, error) {
+func GetNumber(ctx context.Context, q Querier, clientID, id uuid.UUID) (*Number, error) {
 	var n Number
 	if err := scanNumber(q.QueryRow(ctx,
-		`SELECT `+numberColumns+` FROM whatsapp_numbers WHERE id = $1`, id), &n); err != nil {
+		`SELECT `+numberColumns+` FROM whatsapp_numbers WHERE id = $2 AND client_id = $1`, clientID, id), &n); err != nil {
 		return nil, mapNoRows(err)
 	}
 	return &n, nil
@@ -105,9 +105,9 @@ func ListNumbersByClient(ctx context.Context, q Querier, clientID uuid.UUID) ([]
 	return numbers, nil
 }
 
-func SetKillSwitch(ctx context.Context, q Querier, numberID uuid.UUID, on bool) error {
+func SetKillSwitch(ctx context.Context, q Querier, clientID, numberID uuid.UUID, on bool) error {
 	tag, err := q.Exec(ctx,
-		`UPDATE whatsapp_numbers SET kill_switch = $2 WHERE id = $1`, numberID, on)
+		`UPDATE whatsapp_numbers SET kill_switch = $3 WHERE id = $2 AND client_id = $1`, clientID, numberID, on)
 	if err != nil {
 		return fmt.Errorf("set kill switch: %w", err)
 	}
@@ -117,9 +117,10 @@ func SetKillSwitch(ctx context.Context, q Querier, numberID uuid.UUID, on bool) 
 	return nil
 }
 
-func TouchOwnerInbound(ctx context.Context, q Querier, numberID uuid.UUID, at time.Time) error {
+func TouchOwnerInbound(ctx context.Context, q Querier, clientID, numberID uuid.UUID, at time.Time) error {
 	tag, err := q.Exec(ctx,
-		`UPDATE whatsapp_numbers SET owner_last_inbound_at = $2 WHERE id = $1`, numberID, at)
+		`UPDATE whatsapp_numbers SET owner_last_inbound_at = $3 WHERE id = $2 AND client_id = $1`,
+		clientID, numberID, at)
 	if err != nil {
 		return fmt.Errorf("touch owner inbound: %w", err)
 	}
