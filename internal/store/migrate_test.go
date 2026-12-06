@@ -2,28 +2,12 @@ package store
 
 import (
 	"context"
-	"os"
 	"testing"
-
-	"github.com/jackc/pgx/v5"
 )
 
 func TestMigrationsCreateTables(t *testing.T) {
-	dbURL := os.Getenv("TEST_DATABASE_URL")
-	if dbURL == "" {
-		t.Skip("TEST_DATABASE_URL is not set")
-	}
-
+	db := newTestDB(t)
 	ctx := context.Background()
-	if err := Migrate(ctx, dbURL); err != nil {
-		t.Fatalf("migrate: %v", err)
-	}
-
-	conn, err := pgx.Connect(ctx, dbURL)
-	if err != nil {
-		t.Fatalf("connect: %v", err)
-	}
-	defer conn.Close(ctx)
 
 	tables := []string{
 		"clients",
@@ -36,11 +20,15 @@ func TestMigrationsCreateTables(t *testing.T) {
 		"follow_ups",
 		"sync_logs",
 		"audit_events",
+		"river_job",
+		"river_migration",
+		"river_queue",
+		"river_notification",
 	}
 
 	for _, table := range tables {
 		var exists bool
-		err := conn.QueryRow(ctx,
+		err := db.Pool.QueryRow(ctx,
 			`SELECT EXISTS (
 				SELECT 1 FROM information_schema.tables
 				WHERE table_schema = 'public' AND table_name = $1

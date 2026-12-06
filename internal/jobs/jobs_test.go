@@ -19,6 +19,7 @@ func TestJobKinds(t *testing.T) {
 		{FollowUp{}, "follow_up"},
 		{SyncLead{}, "sync_lead"},
 		{SendBrief{}, "send_brief"},
+		{BriefScan{}, "brief_scan"},
 	}
 
 	for _, tc := range cases {

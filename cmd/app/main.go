@@ -17,8 +17,6 @@ import (
 	"github.com/Mujadid2001/wa-deal-pulse/internal/jobs"
 	"github.com/Mujadid2001/wa-deal-pulse/internal/store"
 	"github.com/Mujadid2001/wa-deal-pulse/internal/webhook"
-	"github.com/riverqueue/river"
-	"github.com/riverqueue/river/riverdriver/riverpgxv5"
 )
 
 func main() {
@@ -53,17 +51,6 @@ func runMigrate() {
 		os.Exit(1)
 	}
 
-	db, err := store.Connect(ctx, dbURL)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "database connection failed: %s\n", err)
-		os.Exit(1)
-	}
-	defer db.Close()
-
-	if err := jobs.MigrateRiver(ctx, db.Pool); err != nil {
-		fmt.Fprintf(os.Stderr, "river migration failed: %s\n", err)
-		os.Exit(1)
-	}
 	fmt.Println("migrations applied")
 }
 
@@ -87,20 +74,24 @@ func runServe() {
 	}
 	defer db.Close()
 
-	if err := jobs.MigrateRiver(startupCtx, db.Pool); err != nil {
-		logger.Error("river migration failed", slog.String("error", err.Error()))
-		os.Exit(1)
-	}
-
 	keyring, err := crypto.NewKeyring(cfg.MasterKey)
 	if err != nil {
 		logger.Error("invalid master key", slog.String("error", err.Error()))
 		os.Exit(1)
 	}
 
-	riverClient, err := river.NewClient(riverpgxv5.New(db.Pool), &river.Config{Logger: logger})
+	registry := &jobs.Registry{}
+	riverClient, err := jobs.NewClient(db.Pool, registry, logger)
 	if err != nil {
 		logger.Error("river client failed", slog.String("error", err.Error()))
+		os.Exit(1)
+	}
+
+	riverCtx, riverCancel := context.WithCancel(context.Background())
+	defer riverCancel()
+
+	if err := riverClient.Start(riverCtx); err != nil {
+		logger.Error("river start failed", slog.String("error", err.Error()))
 		os.Exit(1)
 	}
 
@@ -134,12 +125,24 @@ func runServe() {
 	quit := make(chan os.Signal, 1)
 	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
 
+	var serveErr error
 	select {
-	case err := <-serverErr:
-		logger.Error("server failed", slog.String("error", err.Error()))
-		os.Exit(1)
+	case serveErr = <-serverErr:
+		logger.Error("server failed", slog.String("error", serveErr.Error()))
 	case <-quit:
 		logger.Info("shutting down server...")
+	}
+
+	riverStopCtx, riverStopCancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer riverStopCancel()
+
+	if err := riverClient.Stop(riverStopCtx); err != nil {
+		logger.Error("river shutdown failed", slog.String("error", err.Error()))
+	}
+	riverCancel()
+
+	if serveErr != nil {
+		os.Exit(1)
 	}
 
 	shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 10*time.Second)

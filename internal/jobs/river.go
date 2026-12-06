@@ -3,13 +3,19 @@ package jobs
 import (
 	"context"
 	"fmt"
+	"log/slog"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
-	"github.com/riverqueue/river/rivermigrate"
 	"github.com/riverqueue/river/rivertype"
+)
+
+const (
+	defaultMaxAttempts  = 8
+	followUpMaxAttempts = 3
+	maxWorkers          = 10
 )
 
 type riverInserter interface {
@@ -30,9 +36,16 @@ func (e *RiverEnqueuer) EnqueueTx(ctx context.Context, tx pgx.Tx, job Job) error
 		return fmt.Errorf("job %T does not implement river.JobArgs", job)
 	}
 
-	var opts *river.InsertOpts
+	opts := &river.InsertOpts{
+		MaxAttempts: defaultMaxAttempts,
+	}
+	if job.Kind() == (FollowUp{}).Kind() {
+		opts.MaxAttempts = followUpMaxAttempts
+	}
 	if scheduled, ok := job.(Scheduled); ok {
-		opts = &river.InsertOpts{ScheduledAt: scheduled.RunAt()}
+		if at := scheduled.RunAt(); !at.IsZero() {
+			opts.ScheduledAt = at
+		}
 	}
 
 	if _, err := e.client.InsertTx(ctx, tx, args, opts); err != nil {
@@ -41,13 +54,33 @@ func (e *RiverEnqueuer) EnqueueTx(ctx context.Context, tx pgx.Tx, job Job) error
 	return nil
 }
 
-func MigrateRiver(ctx context.Context, pool *pgxpool.Pool) error {
-	migrator, err := rivermigrate.New(riverpgxv5.New(pool), nil)
+func NewClient(pool *pgxpool.Pool, reg *Registry, logger *slog.Logger) (*river.Client[pgx.Tx], error) {
+	if reg == nil {
+		reg = &Registry{}
+	}
+	if logger == nil {
+		logger = slog.Default()
+	}
+
+	workers := river.NewWorkers()
+	addWorker(workers, logger, reg.HandleInbound)
+	addWorker(workers, logger, reg.ClassifyEcho)
+	addWorker(workers, logger, reg.OwnerCommand)
+	addWorker(workers, logger, reg.FollowUp)
+	addWorker(workers, logger, reg.SyncLead)
+	addWorker(workers, logger, reg.SendBrief)
+	addWorker(workers, logger, reg.BriefScan)
+
+	client, err := river.NewClient(riverpgxv5.New(pool), &river.Config{
+		Logger:      logger,
+		MaxAttempts: defaultMaxAttempts,
+		Queues: map[string]river.QueueConfig{
+			river.QueueDefault: {MaxWorkers: maxWorkers},
+		},
+		Workers: workers,
+	})
 	if err != nil {
-		return fmt.Errorf("create river migrator: %w", err)
+		return nil, fmt.Errorf("create river client: %w", err)
 	}
-	if _, err := migrator.Migrate(ctx, rivermigrate.DirectionUp, nil); err != nil {
-		return fmt.Errorf("migrate river: %w", err)
-	}
-	return nil
+	return client, nil
 }

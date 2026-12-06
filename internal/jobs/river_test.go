@@ -3,14 +3,12 @@ package jobs
 import (
 	"context"
 	"errors"
-	"os"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/rivertype"
 )
@@ -32,34 +30,6 @@ func (f *fakeRiverInserter) InsertTx(
 	return &rivertype.JobInsertResult{}, nil
 }
 
-func TestNewRiverEnqueuer(t *testing.T) {
-	enqueuer := NewRiverEnqueuer(nil)
-	if enqueuer == nil {
-		t.Fatal("NewRiverEnqueuer returned nil")
-	}
-}
-
-func TestMigrateRiver(t *testing.T) {
-	url := os.Getenv("TEST_DATABASE_URL")
-	if url == "" {
-		t.Skip("TEST_DATABASE_URL is not set")
-	}
-
-	ctx := context.Background()
-	pool, err := pgxpool.New(ctx, url)
-	if err != nil {
-		t.Fatalf("connect: %v", err)
-	}
-	defer pool.Close()
-
-	if err := MigrateRiver(ctx, pool); err != nil {
-		t.Fatalf("migrate river: %v", err)
-	}
-	if err := MigrateRiver(ctx, pool); err != nil {
-		t.Fatalf("migrate river again: %v", err)
-	}
-}
-
 func TestRiverEnqueuerImmediateJob(t *testing.T) {
 	inserter := &fakeRiverInserter{}
 	enqueuer := &RiverEnqueuer{client: inserter}
@@ -71,12 +41,18 @@ func TestRiverEnqueuerImmediateJob(t *testing.T) {
 	if inserter.args != job {
 		t.Fatalf("args = %+v, want %+v", inserter.args, job)
 	}
-	if inserter.opts != nil {
-		t.Fatalf("opts = %+v, want nil", inserter.opts)
+	if inserter.opts == nil {
+		t.Fatal("opts = nil")
+	}
+	if inserter.opts.MaxAttempts != defaultMaxAttempts {
+		t.Fatalf("MaxAttempts = %d, want %d", inserter.opts.MaxAttempts, defaultMaxAttempts)
+	}
+	if !inserter.opts.ScheduledAt.IsZero() {
+		t.Fatalf("ScheduledAt = %s, want zero", inserter.opts.ScheduledAt)
 	}
 }
 
-func TestRiverEnqueuerScheduledJob(t *testing.T) {
+func TestRiverEnqueuerFollowUp(t *testing.T) {
 	inserter := &fakeRiverInserter{}
 	enqueuer := &RiverEnqueuer{client: inserter}
 	anchor := time.Date(2026, 2, 3, 4, 5, 6, 0, time.UTC)
@@ -91,8 +67,14 @@ func TestRiverEnqueuerScheduledJob(t *testing.T) {
 	if err := enqueuer.EnqueueTx(context.Background(), nil, job); err != nil {
 		t.Fatalf("enqueue: %v", err)
 	}
-	if inserter.opts == nil || !inserter.opts.ScheduledAt.Equal(scheduled) {
-		t.Fatalf("opts = %+v, want scheduled at %s", inserter.opts, scheduled)
+	if inserter.opts == nil {
+		t.Fatal("opts = nil")
+	}
+	if inserter.opts.MaxAttempts != followUpMaxAttempts {
+		t.Fatalf("MaxAttempts = %d, want %d", inserter.opts.MaxAttempts, followUpMaxAttempts)
+	}
+	if !inserter.opts.ScheduledAt.Equal(scheduled) {
+		t.Fatalf("ScheduledAt = %s, want %s", inserter.opts.ScheduledAt, scheduled)
 	}
 }
 

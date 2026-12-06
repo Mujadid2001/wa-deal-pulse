@@ -60,6 +60,10 @@ type SendBrief struct {
 
 func (SendBrief) Kind() string { return "send_brief" }
 
+type BriefScan struct{}
+
+func (BriefScan) Kind() string { return "brief_scan" }
+
 type Scheduled interface {
 	RunAt() time.Time
 }
