@@ -44,6 +44,33 @@ func TestHandleInboundLLMErrorSendsFallbackAndMarksNeedsReview(t *testing.T) {
 	}
 }
 
+func TestHandleInboundLLMErrorLockFlipBlocksFallback(t *testing.T) {
+	db := newTestDB(t)
+	keyring := testKeyring(t)
+	clk := clock.NewFakeClock(time.Date(2026, 12, 13, 10, 0, 0, 0, time.UTC))
+	f := newFixture(t, db, keyring, clk, "text", "Hello")
+
+	locker := &fakeLocker{results: []bool{false, true}}
+	provider := &scriptedProvider{errs: []error{errors.New("llm down")}}
+	sender := newFakeSender(t)
+	enqueuer := &jobs.FakeEnqueuer{}
+	handler := newHandler(db, keyring, sender, provider,
+		locker, &fakeLimiter{}, enqueuer, &fakeFollowUps{}, clk)
+
+	if err := handler.HandleInbound(context.Background(), fakeJob(f), jobs.Meta{}); err != nil {
+		t.Fatalf("handle: %v", err)
+	}
+	if len(sender.Sent()) != 0 {
+		t.Fatalf("sent = %d, want 0", len(sender.Sent()))
+	}
+	if enqueuer.Len() != 0 {
+		t.Fatalf("enqueued = %d, want 0", enqueuer.Len())
+	}
+	if _, err := store.LatestAuditEvent(context.Background(), db.Pool, f.client.ID, "llm_failed", "", ""); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("llm_failed audit = %v, want not found", err)
+	}
+}
+
 func TestHandleInboundMissingLLMKeyUsesFallback(t *testing.T) {
 	db := newTestDB(t)
 	keyring := testKeyring(t)

@@ -173,3 +173,72 @@ func TestOwnerPauseAndResume(t *testing.T) {
 		t.Fatalf("unknown reply = %+v", sent)
 	}
 }
+
+func TestOwnerPauseTwicePreservesPreviousStatus(t *testing.T) {
+	db := newTestDB(t)
+	keyring := testKeyring(t)
+	f := newFixture(t, db, keyring)
+	ctx := context.Background()
+	if err := store.SetLeadStatus(ctx, db.Pool, f.client.ID, f.lead.ID, store.LeadQualified); err != nil {
+		t.Fatalf("seed lead status: %v", err)
+	}
+
+	classifier := &Classifier{
+		DB: db, Keyring: keyring, Sender: newSender(t),
+		Clock: testClock(), Logger: testLogger(), TakeoverHours: 24,
+	}
+	pause := jobs.OwnerCommand{NumberID: f.number.ID, Text: "/pause 923001234567"}
+	for i := 0; i < 2; i++ {
+		if err := classifier.OwnerCommand(ctx, pause, jobs.Meta{}); err != nil {
+			t.Fatalf("pause %d: %v", i+1, err)
+		}
+	}
+
+	resume := jobs.OwnerCommand{NumberID: f.number.ID, Text: "/resume 923001234567"}
+	if err := classifier.OwnerCommand(ctx, resume, jobs.Meta{}); err != nil {
+		t.Fatalf("resume: %v", err)
+	}
+	if got := loadLead(t, db, f); got.Status != store.LeadQualified {
+		t.Fatalf("restored status = %q, want qualified", got.Status)
+	}
+}
+
+func TestHandlerAliasesDelegateToClassifier(t *testing.T) {
+	classifier := &Classifier{}
+	if err := classifier.HandleClassifyEcho(context.Background(), jobs.ClassifyEcho{}, jobs.Meta{}); err == nil {
+		t.Fatal("HandleClassifyEcho = nil, want configuration error")
+	}
+	if err := classifier.HandleOwnerCommand(context.Background(), jobs.OwnerCommand{}, jobs.Meta{}); err == nil {
+		t.Fatal("HandleOwnerCommand = nil, want configuration error")
+	}
+}
+
+func TestOwnerResumeDoesNotOverrideOptOut(t *testing.T) {
+	db := newTestDB(t)
+	keyring := testKeyring(t)
+	f := newFixture(t, db, keyring)
+	ctx := context.Background()
+	if err := store.SetLeadStatus(ctx, db.Pool, f.client.ID, f.lead.ID, store.LeadQualified); err != nil {
+		t.Fatalf("seed lead status: %v", err)
+	}
+
+	classifier := &Classifier{
+		DB: db, Keyring: keyring, Sender: newSender(t),
+		Clock: testClock(), Logger: testLogger(), TakeoverHours: 24,
+	}
+	pause := jobs.OwnerCommand{NumberID: f.number.ID, Text: "/pause 923001234567"}
+	if err := classifier.OwnerCommand(ctx, pause, jobs.Meta{}); err != nil {
+		t.Fatalf("pause: %v", err)
+	}
+	if err := store.SetLeadStatus(ctx, db.Pool, f.client.ID, f.lead.ID, store.LeadOptedOut); err != nil {
+		t.Fatalf("set opted out: %v", err)
+	}
+
+	resume := jobs.OwnerCommand{NumberID: f.number.ID, Text: "/resume 923001234567"}
+	if err := classifier.OwnerCommand(ctx, resume, jobs.Meta{}); err != nil {
+		t.Fatalf("resume: %v", err)
+	}
+	if got := loadLead(t, db, f); got.Status != store.LeadOptedOut {
+		t.Fatalf("resumed status = %q, want opted_out", got.Status)
+	}
+}

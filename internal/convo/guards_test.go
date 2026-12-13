@@ -34,6 +34,14 @@ func TestHandleInboundEveryGuardBlocksSending(t *testing.T) {
 			},
 		},
 		{
+			name: "opted out lead",
+			setup: func(t *testing.T, db *store.DB, _ *clock.FakeClock, f *fixture, _ *fakeLocker, _ *fakeLimiter) {
+				if err := store.SetLeadStatus(context.Background(), db.Pool, f.client.ID, f.lead.ID, store.LeadOptedOut); err != nil {
+					t.Fatalf("set lead opted out: %v", err)
+				}
+			},
+		},
+		{
 			name: "outbound already after inbound",
 			setup: func(t *testing.T, db *store.DB, _ *clock.FakeClock, f *fixture, _ *fakeLocker, _ *fakeLimiter) {
 				waID := "wamid-out-before"
@@ -141,6 +149,28 @@ func TestHandleInboundLockerFlipBeforeSendBlocksMessage(t *testing.T) {
 	}
 }
 
+func TestHandleInboundMediaLockFlipBlocksAcknowledgement(t *testing.T) {
+	db := newTestDB(t)
+	keyring := testKeyring(t)
+	clk := clock.NewFakeClock(time.Date(2026, 12, 13, 10, 0, 0, 0, time.UTC))
+	f := newFixture(t, db, keyring, clk, "image", "")
+
+	locker := &fakeLocker{results: []bool{false, true}}
+	sender := newFakeSender(t)
+	handler := newHandler(db, keyring, sender, &scriptedProvider{}, locker,
+		&fakeLimiter{}, &jobs.FakeEnqueuer{}, &fakeFollowUps{}, clk)
+
+	if err := handler.HandleInbound(context.Background(), fakeJob(f), jobs.Meta{}); err != nil {
+		t.Fatalf("handle: %v", err)
+	}
+	if len(sender.Sent()) != 0 {
+		t.Fatalf("sent = %d, want 0", len(sender.Sent()))
+	}
+	if _, err := store.LatestAuditEvent(context.Background(), db.Pool, f.client.ID, "needs_human_review", "", ""); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("needs_human_review audit = %v, want not found", err)
+	}
+}
+
 func TestHandleInboundLimiterErrorAllowsMessage(t *testing.T) {
 	db := newTestDB(t)
 	keyring := testKeyring(t)
@@ -160,5 +190,38 @@ func TestHandleInboundLimiterErrorAllowsMessage(t *testing.T) {
 	}
 	if len(sender.Sent()) != 1 || sender.Sent()[0].Body != "Allowed reply" {
 		t.Fatalf("sent = %+v", sender.Sent())
+	}
+}
+
+func TestHandleInboundOptOutWinsOverTakeoverLock(t *testing.T) {
+	db := newTestDB(t)
+	keyring := testKeyring(t)
+	clk := clock.NewFakeClock(time.Date(2026, 12, 13, 10, 0, 0, 0, time.UTC))
+	f := newFixture(t, db, keyring, clk, "text", "STOP")
+
+	locker := &fakeLocker{results: []bool{true}}
+	provider := &scriptedProvider{}
+	sender := newFakeSender(t)
+	handler := newHandler(db, keyring, sender, provider, locker,
+		&fakeLimiter{}, &jobs.FakeEnqueuer{}, &fakeFollowUps{}, clk)
+
+	if err := handler.HandleInbound(context.Background(), fakeJob(f), jobs.Meta{}); err != nil {
+		t.Fatalf("handle: %v", err)
+	}
+	if len(sender.Sent()) != 0 {
+		t.Fatalf("sent = %d, want 0", len(sender.Sent()))
+	}
+	if provider.calls != 0 {
+		t.Fatalf("provider calls = %d, want 0", provider.calls)
+	}
+	if got := loadFixtureLead(t, db, f); got.Status != store.LeadOptedOut {
+		t.Fatalf("lead status = %q, want opted_out", got.Status)
+	}
+	conversation, err := store.GetConversation(context.Background(), db.Pool, f.conversation.ID)
+	if err != nil {
+		t.Fatalf("load conversation: %v", err)
+	}
+	if !conversation.OptedOut {
+		t.Fatal("conversation is not opted out")
 	}
 }

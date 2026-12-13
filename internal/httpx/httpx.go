@@ -62,7 +62,7 @@ func accessLogMiddleware(logger *slog.Logger) gin.HandlerFunc {
 
 		path := c.FullPath()
 		if path == "" {
-			path = c.Request.URL.Path
+			path = "<unmatched>"
 		}
 		status := c.Writer.Status()
 		duration := time.Since(start)

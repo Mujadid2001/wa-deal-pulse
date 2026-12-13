@@ -88,7 +88,6 @@ func (p *ClaudeProvider) Converse(ctx context.Context, apiKey string, req Reques
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
-		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, maxResponseBytes))
 		return Response{}, &HTTPError{Status: resp.StatusCode}
 	}
 

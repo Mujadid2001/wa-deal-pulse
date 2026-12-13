@@ -88,6 +88,11 @@ func (h *Handler) HandleInbound(ctx context.Context, job jobs.HandleInbound, _ j
 		return fmt.Errorf("skip pending follow ups: %w", err)
 	}
 
+	text := strings.TrimSpace(message.Body)
+	if isOptOut(text) {
+		return h.handleOptOut(ctx, client, lead, conversation)
+	}
+
 	stop, err := h.shouldStop(ctx, message, conversation, lead, number)
 	if err != nil {
 		return err
@@ -101,12 +106,8 @@ func (h *Handler) HandleInbound(ctx context.Context, job jobs.HandleInbound, _ j
 		}
 	}
 
-	text := strings.TrimSpace(message.Body)
-	if isOptOut(text) {
-		return h.handleOptOut(ctx, client, lead, conversation)
-	}
 	if !isTextMessage(message, text) {
-		return h.handleNonText(ctx, client, lead, number, message.MsgType)
+		return h.handleNonText(ctx, client, lead, number, conversation.ID, message.MsgType)
 	}
 
 	request, err := h.buildLLMRequest(ctx, client, knowledge, lead, conversation)
@@ -115,13 +116,13 @@ func (h *Handler) HandleInbound(ctx context.Context, job jobs.HandleInbound, _ j
 	}
 	response, err := h.converse(ctx, client, request)
 	if err != nil {
-		return h.handleLLMFailure(ctx, client, lead, number)
+		return h.handleLLMFailure(ctx, client, lead, number, conversation.ID)
 	}
 
 	status, score, updatedLead := mergedLeadState(*lead, response.Extraction, response.NextAction)
-	locked, err := h.currentLocker().IsLocked(ctx, conversation.ID)
+	locked, err := h.takeoverLocked(ctx, conversation.ID)
 	if err != nil {
-		return fmt.Errorf("re-check takeover lock: %w", err)
+		return err
 	}
 	if locked {
 		return nil

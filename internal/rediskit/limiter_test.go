@@ -35,7 +35,7 @@ func TestRedisLimiterWindow(t *testing.T) {
 	client := redis.NewClient(&redis.Options{Addr: mr.Addr()})
 	t.Cleanup(func() { client.Close() })
 
-	limiter := &RedisLimiter{Redis: client}
+	limiter := NewRedisLimiter(client)
 	ctx := context.Background()
 
 	for i := 0; i < 2; i++ {

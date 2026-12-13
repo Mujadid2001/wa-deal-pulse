@@ -31,7 +31,7 @@ func (h *Handler) shouldStop(
 	if number.KillSwitch {
 		return true, nil
 	}
-	if conversation.OptedOut {
+	if conversation.OptedOut || strings.EqualFold(strings.TrimSpace(lead.Status), store.LeadOptedOut) {
 		return true, nil
 	}
 
@@ -51,9 +51,9 @@ func (h *Handler) shouldStop(
 		return true, nil
 	}
 
-	locked, err := h.currentLocker().IsLocked(ctx, conversation.ID)
+	locked, err := h.takeoverLocked(ctx, conversation.ID)
 	if err != nil {
-		return false, fmt.Errorf("check takeover lock: %w", err)
+		return false, err
 	}
 	if locked {
 		return true, nil
@@ -107,13 +107,30 @@ func (h *Handler) handleOptOut(
 	})
 }
 
+func (h *Handler) takeoverLocked(ctx context.Context, conversationID uuid.UUID) (bool, error) {
+	locked, err := h.currentLocker().IsLocked(ctx, conversationID)
+	if err != nil {
+		return false, fmt.Errorf("re-check takeover lock: %w", err)
+	}
+	return locked, nil
+}
+
 func (h *Handler) handleNonText(
 	ctx context.Context,
 	client *store.Client,
 	lead *store.Lead,
 	number *store.Number,
+	conversationID uuid.UUID,
 	msgType string,
 ) error {
+	locked, err := h.takeoverLocked(ctx, conversationID)
+	if err != nil {
+		return err
+	}
+	if locked {
+		return nil
+	}
+
 	if err := h.sendText(ctx, client, number, lead.Phone, mediaAcknowledgement); err != nil {
 		return fmt.Errorf("send media acknowledgement: %w", err)
 	}
@@ -129,7 +146,16 @@ func (h *Handler) handleLLMFailure(
 	client *store.Client,
 	lead *store.Lead,
 	number *store.Number,
+	conversationID uuid.UUID,
 ) error {
+	locked, err := h.takeoverLocked(ctx, conversationID)
+	if err != nil {
+		return err
+	}
+	if locked {
+		return nil
+	}
+
 	if err := h.sendText(ctx, client, number, lead.Phone, h.fallbackText()); err != nil {
 		h.log().Warn("fallback message send failed", slog.String("error", err.Error()))
 	}

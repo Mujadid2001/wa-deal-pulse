@@ -90,6 +90,19 @@ func TestAccessLogRedactsPathParameters(t *testing.T) {
 	}
 }
 
+func TestAccessLogDoesNotLeakUnmatchedPath(t *testing.T) {
+	var buf bytes.Buffer
+	logger := slog.New(slog.NewJSONHandler(&buf, nil))
+	router := NewRouter(config.Config{}, logger)
+
+	req := httptest.NewRequest(http.MethodPut, "/webhooks/whatsapp/secret-token", nil)
+	router.ServeHTTP(httptest.NewRecorder(), req)
+
+	if strings.Contains(buf.String(), "secret-token") {
+		t.Fatalf("access log leaked unmatched path: %s", buf.String())
+	}
+}
+
 func TestNoWebhookRoutesWithoutHandler(t *testing.T) {
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	router := NewRouter(config.Config{}, logger)

@@ -68,6 +68,9 @@ func (c *Classifier) pause(ctx context.Context, clientID uuid.UUID, lead *store.
 	if err := c.locker().Lock(ctx, conversationID, c.takeoverTTL(), commandReason); err != nil {
 		return fmt.Errorf("lock command conversation: %w", err)
 	}
+	if strings.EqualFold(strings.TrimSpace(lead.Status), store.LeadHumanActive) {
+		return nil
+	}
 
 	return c.DB.WithTx(ctx, func(tx pgx.Tx) error {
 		if err := store.InsertAuditEvent(ctx, tx, clientID, "takeover_set", takeoverPayload(*lead, conversationID)); err != nil {
@@ -86,6 +89,14 @@ func (c *Classifier) pause(ctx context.Context, clientID uuid.UUID, lead *store.
 func (c *Classifier) resume(ctx context.Context, clientID uuid.UUID, lead *store.Lead, conversationID uuid.UUID) error {
 	if err := c.locker().Release(ctx, conversationID); err != nil {
 		return fmt.Errorf("release command conversation: %w", err)
+	}
+
+	current, err := store.GetLead(ctx, c.DB.Pool, clientID, lead.ID)
+	if err != nil {
+		return fmt.Errorf("reload command lead: %w", err)
+	}
+	if current.Status == store.LeadOptedOut {
+		return nil
 	}
 
 	status, err := previousStatus(ctx, c.DB.Pool, clientID, conversationID)
