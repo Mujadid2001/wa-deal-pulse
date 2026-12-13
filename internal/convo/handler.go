@@ -95,6 +95,11 @@ func (h *Handler) HandleInbound(ctx context.Context, job jobs.HandleInbound, _ j
 	if stop {
 		return nil
 	}
+	if strings.EqualFold(lead.Status, store.LeadHumanActive) {
+		if err := h.restoreTakeoverStatus(ctx, client.ID, lead, conversation.ID); err != nil {
+			return err
+		}
+	}
 
 	text := strings.TrimSpace(message.Body)
 	if isOptOut(text) {

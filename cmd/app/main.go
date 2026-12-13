@@ -18,7 +18,9 @@ import (
 	"github.com/Mujadid2001/wa-deal-pulse/internal/httpx"
 	"github.com/Mujadid2001/wa-deal-pulse/internal/jobs"
 	"github.com/Mujadid2001/wa-deal-pulse/internal/llm"
+	"github.com/Mujadid2001/wa-deal-pulse/internal/rediskit"
 	"github.com/Mujadid2001/wa-deal-pulse/internal/store"
+	"github.com/Mujadid2001/wa-deal-pulse/internal/takeover"
 	"github.com/Mujadid2001/wa-deal-pulse/internal/wa"
 	"github.com/Mujadid2001/wa-deal-pulse/internal/webhook"
 )
@@ -84,14 +86,32 @@ func runServe() {
 		os.Exit(1)
 	}
 
+	redisClient, err := rediskit.NewClient(cfg.RedisURL)
+	if err != nil {
+		logger.Warn("redis unavailable; running without redis", slog.String("error", err.Error()))
+		redisClient = nil
+	}
+	if redisClient != nil {
+		defer redisClient.Close()
+	}
+
+	locker := &takeover.Locker{
+		DB:     db,
+		Redis:  redisClient,
+		Clock:  clock.RealClock{},
+		Logger: logger,
+	}
+	limiter := &rediskit.RedisLimiter{Redis: redisClient}
+	wSender := wa.NewSender(cfg.WAMode, cfg.WAGraphVersion)
+
 	registry := &jobs.Registry{}
 	inboundHandler := &convo.Handler{
 		DB:        db,
 		Keyring:   keyring,
-		Sender:    wa.NewSender(cfg.WAMode, cfg.WAGraphVersion),
+		Sender:    wSender,
 		Provider:  newLLMProvider(cfg.LLMMode),
-		Locker:    &convo.PGLocker{DB: db},
-		Limiter:   convo.NoopLimiter{},
+		Locker:    locker,
+		Limiter:   limiter,
 		FollowUps: convo.NoopFollowUps{},
 		Clock:     clock.RealClock{},
 		Config: convo.Config{
@@ -100,7 +120,18 @@ func runServe() {
 		},
 		Logger: logger,
 	}
+	classifier := &takeover.Classifier{
+		DB:            db,
+		Keyring:       keyring,
+		Sender:        wSender,
+		Locker:        locker,
+		Clock:         clock.RealClock{},
+		Logger:        logger,
+		TakeoverHours: cfg.TakeoverHours,
+	}
 	registry.HandleInbound = inboundHandler.HandleInbound
+	registry.ClassifyEcho = classifier.ClassifyEcho
+	registry.OwnerCommand = classifier.OwnerCommand
 
 	riverClient, err := jobs.NewClient(db.Pool, registry, logger)
 	if err != nil {
