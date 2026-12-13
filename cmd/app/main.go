@@ -7,15 +7,19 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
 	"github.com/Mujadid2001/wa-deal-pulse/internal/clock"
 	"github.com/Mujadid2001/wa-deal-pulse/internal/config"
+	"github.com/Mujadid2001/wa-deal-pulse/internal/convo"
 	"github.com/Mujadid2001/wa-deal-pulse/internal/crypto"
 	"github.com/Mujadid2001/wa-deal-pulse/internal/httpx"
 	"github.com/Mujadid2001/wa-deal-pulse/internal/jobs"
+	"github.com/Mujadid2001/wa-deal-pulse/internal/llm"
 	"github.com/Mujadid2001/wa-deal-pulse/internal/store"
+	"github.com/Mujadid2001/wa-deal-pulse/internal/wa"
 	"github.com/Mujadid2001/wa-deal-pulse/internal/webhook"
 )
 
@@ -81,11 +85,29 @@ func runServe() {
 	}
 
 	registry := &jobs.Registry{}
+	inboundHandler := &convo.Handler{
+		DB:        db,
+		Keyring:   keyring,
+		Sender:    wa.NewSender(cfg.WAMode, cfg.WAGraphVersion),
+		Provider:  newLLMProvider(cfg.LLMMode),
+		Locker:    &convo.PGLocker{DB: db},
+		Limiter:   convo.NoopLimiter{},
+		FollowUps: convo.NoopFollowUps{},
+		Clock:     clock.RealClock{},
+		Config: convo.Config{
+			FallbackText: cfg.LLMFallbackText,
+			Model:        cfg.AnthropicModel,
+		},
+		Logger: logger,
+	}
+	registry.HandleInbound = inboundHandler.HandleInbound
+
 	riverClient, err := jobs.NewClient(db.Pool, registry, logger)
 	if err != nil {
 		logger.Error("river client failed", slog.String("error", err.Error()))
 		os.Exit(1)
 	}
+	inboundHandler.Enqueuer = jobs.NewRiverEnqueuer(riverClient)
 
 	riverCtx, riverCancel := context.WithCancel(context.Background())
 	defer riverCancel()
@@ -154,6 +176,13 @@ func runServe() {
 	}
 
 	logger.Info("server stopped")
+}
+
+func newLLMProvider(mode string) llm.Provider {
+	if strings.EqualFold(strings.TrimSpace(mode), "fake") {
+		return llm.NewFakeProvider()
+	}
+	return &llm.ClaudeProvider{}
 }
 
 func setupLogger(cfg *config.Config) *slog.Logger {
