@@ -15,6 +15,7 @@ import (
 	"github.com/Mujadid2001/wa-deal-pulse/internal/config"
 	"github.com/Mujadid2001/wa-deal-pulse/internal/convo"
 	"github.com/Mujadid2001/wa-deal-pulse/internal/crypto"
+	"github.com/Mujadid2001/wa-deal-pulse/internal/followup"
 	"github.com/Mujadid2001/wa-deal-pulse/internal/httpx"
 	"github.com/Mujadid2001/wa-deal-pulse/internal/jobs"
 	"github.com/Mujadid2001/wa-deal-pulse/internal/llm"
@@ -103,16 +104,33 @@ func runServe() {
 	}
 	limiter := &rediskit.RedisLimiter{Redis: redisClient}
 	wSender := wa.NewSender(cfg.WAMode, cfg.WAGraphVersion)
+	provider := newLLMProvider(cfg.LLMMode)
+
+	followUpScheduler := &followup.Scheduler{
+		DB:                 db,
+		Locker:             locker,
+		FirstFollowupHours: cfg.FirstFollowupHours,
+	}
+	followUpWorker := &followup.Worker{
+		DB:                 db,
+		Keyring:            keyring,
+		Sender:             wSender,
+		Provider:           provider,
+		Locker:             locker,
+		Clock:              clock.RealClock{},
+		Model:              cfg.AnthropicModel,
+		WATemplateFollowup: cfg.WATemplateFollowup,
+	}
 
 	registry := &jobs.Registry{}
 	inboundHandler := &convo.Handler{
 		DB:        db,
 		Keyring:   keyring,
 		Sender:    wSender,
-		Provider:  newLLMProvider(cfg.LLMMode),
+		Provider:  provider,
 		Locker:    locker,
 		Limiter:   limiter,
-		FollowUps: convo.NoopFollowUps{},
+		FollowUps: followUpScheduler,
 		Clock:     clock.RealClock{},
 		Config: convo.Config{
 			FallbackText: cfg.LLMFallbackText,
@@ -132,13 +150,17 @@ func runServe() {
 	registry.HandleInbound = inboundHandler.HandleInbound
 	registry.ClassifyEcho = classifier.ClassifyEcho
 	registry.OwnerCommand = classifier.OwnerCommand
+	registry.FollowUp = followUpWorker.Run
 
 	riverClient, err := jobs.NewClient(db.Pool, registry, logger)
 	if err != nil {
 		logger.Error("river client failed", slog.String("error", err.Error()))
 		os.Exit(1)
 	}
-	inboundHandler.Enqueuer = jobs.NewRiverEnqueuer(riverClient)
+	enqueuer := jobs.NewRiverEnqueuer(riverClient)
+	inboundHandler.Enqueuer = enqueuer
+	followUpScheduler.Enqueuer = enqueuer
+	followUpWorker.Enqueuer = enqueuer
 
 	riverCtx, riverCancel := context.WithCancel(context.Background())
 	defer riverCancel()

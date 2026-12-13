@@ -104,6 +104,15 @@ func GetLeadByPhone(ctx context.Context, q Querier, clientID uuid.UUID, phone st
 	return &l, nil
 }
 
+func GetLeadByID(ctx context.Context, q Querier, leadID uuid.UUID) (*Lead, error) {
+	var l Lead
+	if err := scanLead(q.QueryRow(ctx,
+		`SELECT `+leadColumns+` FROM leads WHERE id = $1`, leadID), &l); err != nil {
+		return nil, mapNoRows(err)
+	}
+	return &l, nil
+}
+
 func UpdateLeadExtraction(ctx context.Context, q Querier, clientID, leadID uuid.UUID, update LeadUpdate) error {
 	tag, err := q.Exec(ctx,
 		`UPDATE leads SET
