@@ -11,6 +11,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/Mujadid2001/wa-deal-pulse/internal/brief"
 	"github.com/Mujadid2001/wa-deal-pulse/internal/clock"
 	"github.com/Mujadid2001/wa-deal-pulse/internal/config"
 	"github.com/Mujadid2001/wa-deal-pulse/internal/convo"
@@ -123,6 +124,14 @@ func runServe() {
 		WATemplateFollowup: cfg.WATemplateFollowup,
 	}
 
+	briefWorker := &brief.Worker{
+		DB:              db,
+		Keyring:         keyring,
+		Sender:          wSender,
+		Clock:           clock.RealClock{},
+		WATemplateBrief: cfg.WATemplateBrief,
+	}
+
 	registry := &jobs.Registry{}
 	inboundHandler := &convo.Handler{
 		DB:        db,
@@ -159,6 +168,8 @@ func runServe() {
 	registry.OwnerCommand = classifier.OwnerCommand
 	registry.FollowUp = followUpWorker.Run
 	registry.SyncLead = syncWorker.Run
+	registry.BriefScan = briefWorker.Scan
+	registry.SendBrief = briefWorker.SendBrief
 
 	riverClient, err := jobs.NewClient(db.Pool, registry, logger)
 	if err != nil {
@@ -169,6 +180,7 @@ func runServe() {
 	inboundHandler.Enqueuer = enqueuer
 	followUpScheduler.Enqueuer = enqueuer
 	followUpWorker.Enqueuer = enqueuer
+	briefWorker.Enqueuer = enqueuer
 
 	riverCtx, riverCancel := context.WithCancel(context.Background())
 	defer riverCancel()

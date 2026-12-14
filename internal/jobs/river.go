@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -78,6 +79,15 @@ func NewClient(pool *pgxpool.Pool, reg *Registry, logger *slog.Logger) (*river.C
 			river.QueueDefault: {MaxWorkers: maxWorkers},
 		},
 		Workers: workers,
+		PeriodicJobs: []*river.PeriodicJob{
+			river.NewPeriodicJob(
+				river.PeriodicInterval(time.Minute),
+				func() (river.JobArgs, *river.InsertOpts) {
+					return BriefScan{}, nil
+				},
+				&river.PeriodicJobOpts{ID: "brief_scan"},
+			),
+		},
 	})
 	if err != nil {
 		return nil, fmt.Errorf("create river client: %w", err)
