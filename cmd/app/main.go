@@ -21,6 +21,7 @@ import (
 	"github.com/Mujadid2001/wa-deal-pulse/internal/llm"
 	"github.com/Mujadid2001/wa-deal-pulse/internal/rediskit"
 	"github.com/Mujadid2001/wa-deal-pulse/internal/store"
+	syncpkg "github.com/Mujadid2001/wa-deal-pulse/internal/sync"
 	"github.com/Mujadid2001/wa-deal-pulse/internal/takeover"
 	"github.com/Mujadid2001/wa-deal-pulse/internal/wa"
 	"github.com/Mujadid2001/wa-deal-pulse/internal/webhook"
@@ -147,10 +148,17 @@ func runServe() {
 		Logger:        logger,
 		TakeoverHours: cfg.TakeoverHours,
 	}
+	sheetsWriter := newSheetsWriter(startupCtx, cfg, logger)
+	syncWorker := &syncpkg.Worker{
+		DB:     db,
+		Sheets: sheetsWriter,
+		CRM:    &syncpkg.CRM{},
+	}
 	registry.HandleInbound = inboundHandler.HandleInbound
 	registry.ClassifyEcho = classifier.ClassifyEcho
 	registry.OwnerCommand = classifier.OwnerCommand
 	registry.FollowUp = followUpWorker.Run
+	registry.SyncLead = syncWorker.Run
 
 	riverClient, err := jobs.NewClient(db.Pool, registry, logger)
 	if err != nil {
@@ -229,6 +237,18 @@ func runServe() {
 	}
 
 	logger.Info("server stopped")
+}
+
+func newSheetsWriter(ctx context.Context, cfg *config.Config, logger *slog.Logger) syncpkg.SheetsWriter {
+	if strings.EqualFold(strings.TrimSpace(cfg.SheetsMode), "fake") {
+		return &syncpkg.FakeSheets{}
+	}
+	writer, err := syncpkg.NewLiveSheets(ctx, cfg.GoogleSAJSONB64)
+	if err != nil {
+		logger.Error("sheets credentials failed", slog.String("error", err.Error()))
+		os.Exit(1)
+	}
+	return writer
 }
 
 func newLLMProvider(mode string) llm.Provider {
