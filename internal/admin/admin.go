@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"github.com/Mujadid2001/wa-deal-pulse/internal/clock"
+	"github.com/Mujadid2001/wa-deal-pulse/internal/crypto"
+	"github.com/Mujadid2001/wa-deal-pulse/internal/store"
 	"golang.org/x/crypto/bcrypt"
 )
 
@@ -23,6 +25,9 @@ type Config struct {
 	AdminPasswordHash string
 	SessionSecret     string
 	AppEnv            string
+	PublicBaseURL     string
+	DB                *store.DB
+	Keyring           *crypto.Keyring
 }
 
 type Server struct {
@@ -50,6 +55,14 @@ func New(cfg Config, clk clock.Clock) (*Server, error) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /admin", s.handleDashboard)
 	mux.HandleFunc("GET /admin/logout", s.handleLogout)
+	mux.HandleFunc("GET /admin/clients", s.handleClients)
+	mux.HandleFunc("POST /admin/clients", s.handleCreateClient)
+	mux.HandleFunc("GET /admin/clients/{id}", s.handleClientDetail)
+	mux.HandleFunc("POST /admin/clients/{id}", s.handleUpdateClient)
+	mux.HandleFunc("POST /admin/clients/{id}/numbers", s.handleAddNumber)
+	mux.HandleFunc("POST /admin/clients/{id}/secrets", s.handleSaveSecrets)
+	mux.HandleFunc("POST /admin/clients/{id}/knowledge", s.handleSaveKnowledge)
+	mux.HandleFunc("POST /admin/numbers/{id}/kill-switch", s.handleKillSwitch)
 	s.protected = s.requireAuth(s.requireCSRF(mux))
 	return s, nil
 }

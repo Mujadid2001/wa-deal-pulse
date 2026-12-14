@@ -6,6 +6,13 @@
   <title>{{if .Title}}{{.Title}} - {{end}}Deal Pulse Admin</title>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@picocss/pico@2/css/pico.min.css">
   <script src="https://unpkg.com/htmx.org@2.0.4" defer></script>
+  <style>
+    .field-error { color: #cf222e; }
+    .ready-ok { color: #1a7f37; }
+    .ready-missing { color: #cf222e; }
+    .char-warning { color: #cf222e; font-weight: bold; }
+    .copy-status { color: #1a7f37; }
+  </style>
 </head>
 <body>
   <header class="container">
@@ -25,5 +32,6 @@
   <main class="container">
     {{template "content" .}}
   </main>
+  {{block "scripts" .}}{{end}}
 </body>
 </html>{{end}}

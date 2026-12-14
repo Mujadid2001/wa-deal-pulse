@@ -85,6 +85,49 @@ func GetClient(ctx context.Context, q Querier, id uuid.UUID) (*Client, error) {
 	return &c, nil
 }
 
+func ListClientSummaries(ctx context.Context, q Querier) ([]ClientSummary, error) {
+	rows, err := q.Query(ctx,
+		`SELECT `+clientColumns+`,
+			(SELECT count(*) FROM whatsapp_numbers n WHERE n.client_id = clients.id),
+			(SELECT count(*) FROM leads l WHERE l.client_id = clients.id)
+		 FROM clients
+		 ORDER BY created_at, id`)
+	if err != nil {
+		return nil, fmt.Errorf("list client summaries: %w", err)
+	}
+	defer rows.Close()
+
+	summaries := make([]ClientSummary, 0)
+	for rows.Next() {
+		var summary ClientSummary
+		if err := rows.Scan(
+			&summary.ID,
+			&summary.Name,
+			&summary.Plan,
+			&summary.Timezone,
+			&summary.BusinessHours,
+			&summary.BriefTime,
+			&summary.SheetID,
+			&summary.SheetTab,
+			&summary.CRMWebhookURL,
+			&summary.CRMWebhookSecret,
+			&summary.Status,
+			&summary.LastBriefOn,
+			&summary.CreatedAt,
+			&summary.NumberCount,
+			&summary.LeadCount,
+		); err != nil {
+			return nil, fmt.Errorf("scan client summary: %w", err)
+		}
+		summaries = append(summaries, summary)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("list client summaries: %w", err)
+	}
+
+	return summaries, nil
+}
+
 func ListClients(ctx context.Context, q Querier) ([]Client, error) {
 	rows, err := q.Query(ctx, `SELECT `+clientColumns+` FROM clients ORDER BY created_at, id`)
 	if err != nil {

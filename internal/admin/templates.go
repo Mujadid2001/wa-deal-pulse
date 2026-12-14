@@ -24,7 +24,7 @@ type pageTemplates struct {
 }
 
 func loadTemplates() (*pageTemplates, error) {
-	names := []string{"login.html", "dashboard.html", "error.html"}
+	names := []string{"login.html", "dashboard.html", "error.html", "clients.html", "client_detail.html"}
 	pages := make(map[string]*template.Template, len(names))
 	for _, name := range names {
 		tmpl, err := template.New("layout").Funcs(templateFuncs()).ParseFS(
@@ -59,7 +59,18 @@ func (s *Server) render(
 	w http.ResponseWriter,
 	status int,
 	page string,
-	data pageData,
+	data any,
+) {
+	s.renderNamed(ctx, w, status, page, "layout", data)
+}
+
+func (s *Server) renderNamed(
+	ctx context.Context,
+	w http.ResponseWriter,
+	status int,
+	page string,
+	name string,
+	data any,
 ) {
 	if err := ctx.Err(); err != nil {
 		return
@@ -70,13 +81,17 @@ func (s *Server) render(
 		return
 	}
 	var buf bytes.Buffer
-	if err := tmpl.ExecuteTemplate(&buf, "layout", data); err != nil {
+	if err := tmpl.ExecuteTemplate(&buf, name, data); err != nil {
 		s.renderError(ctx, w, pageData{Title: "Error"})
 		return
 	}
+	s.writeHTML(w, status, buf.Bytes())
+}
+
+func (s *Server) writeHTML(w http.ResponseWriter, status int, body []byte) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
-	if _, err := w.Write(buf.Bytes()); err != nil {
+	if _, err := w.Write(body); err != nil {
 		return
 	}
 }

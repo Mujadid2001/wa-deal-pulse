@@ -64,6 +64,15 @@ func GetNumber(ctx context.Context, q Querier, clientID, id uuid.UUID) (*Number,
 	return &n, nil
 }
 
+func GetNumberByID(ctx context.Context, q Querier, id uuid.UUID) (*Number, error) {
+	var n Number
+	if err := scanNumber(q.QueryRow(ctx,
+		`SELECT `+numberColumns+` FROM whatsapp_numbers WHERE id = $1`, id), &n); err != nil {
+		return nil, mapNoRows(err)
+	}
+	return &n, nil
+}
+
 func GetNumberByWebhookToken(ctx context.Context, q Querier, token string) (*Number, error) {
 	var n Number
 	if err := scanNumber(q.QueryRow(ctx,

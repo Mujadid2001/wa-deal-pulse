@@ -53,6 +53,29 @@ func SaveSecret(ctx context.Context, q Querier, kr *crypto.Keyring, clientID uui
 	return nil
 }
 
+func ListSecretKinds(ctx context.Context, q Querier, clientID uuid.UUID) (map[string]bool, error) {
+	rows, err := q.Query(ctx,
+		`SELECT kind FROM client_secrets WHERE client_id = $1`, clientID)
+	if err != nil {
+		return nil, fmt.Errorf("list secret kinds: %w", err)
+	}
+	defer rows.Close()
+
+	kinds := make(map[string]bool)
+	for rows.Next() {
+		var kind string
+		if err := rows.Scan(&kind); err != nil {
+			return nil, fmt.Errorf("scan secret kind: %w", err)
+		}
+		kinds[kind] = true
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("list secret kinds: %w", err)
+	}
+
+	return kinds, nil
+}
+
 func GetSecret(ctx context.Context, q Querier, kr *crypto.Keyring, clientID uuid.UUID, kind string) (string, error) {
 	var ciphertext []byte
 	var keyVersion int

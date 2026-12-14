@@ -200,10 +200,9 @@ func runServe() {
 	}
 
 	adminHandler, err := admin.New(admin.Config{
-		AdminEmail:        cfg.AdminEmail,
-		AdminPasswordHash: cfg.AdminPasswordHash,
-		SessionSecret:     cfg.SessionSecret,
-		AppEnv:            cfg.AppEnv,
+		AdminEmail: cfg.AdminEmail, AdminPasswordHash: cfg.AdminPasswordHash,
+		SessionSecret: cfg.SessionSecret, AppEnv: cfg.AppEnv,
+		PublicBaseURL: cfg.PublicBaseURL, DB: db, Keyring: keyring,
 	}, clock.RealClock{})
 	if err != nil {
 		logger.Error("admin init failed", slog.String("error", err.Error()))

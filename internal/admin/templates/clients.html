@@ -1,0 +1,89 @@
+{{define "content"}}
+<h1>Clients</h1>
+
+<table>
+  <thead>
+    <tr>
+      <th>Name</th>
+      <th>Plan</th>
+      <th>Status</th>
+      <th>Connected numbers</th>
+      <th>Leads</th>
+    </tr>
+  </thead>
+  <tbody>
+    {{range .Clients}}
+    <tr>
+      <td><a href="/admin/clients/{{.ID}}">{{.Name}}</a></td>
+      <td>{{.Plan}}</td>
+      <td>{{.Status}}</td>
+      <td>{{.NumberCount}}</td>
+      <td>{{.LeadCount}}</td>
+    </tr>
+    {{else}}
+    <tr><td colspan="5">No clients yet.</td></tr>
+    {{end}}
+  </tbody>
+</table>
+
+<h2>New client</h2>
+<form method="post" action="/admin/clients">
+  {{csrfField .CSRF}}
+  <label>
+    Name
+    <input type="text" name="name" value="{{.Form.Name}}" required>
+  </label>
+  {{with index .Errors "name"}}<small class="field-error">{{.}}</small>{{end}}
+
+  <label>
+    Plan
+    <select name="plan" required>
+      <option value="starter" {{if eq .Form.Plan "starter"}}selected{{end}}>Starter</option>
+      <option value="growth" {{if eq .Form.Plan "growth"}}selected{{end}}>Growth</option>
+    </select>
+  </label>
+  {{with index .Errors "plan"}}<small class="field-error">{{.}}</small>{{end}}
+
+  <label>
+    Timezone
+    <select name="timezone" required>
+      {{range .Timezones}}
+      <option value="{{.}}" {{if eq . $.Form.Timezone}}selected{{end}}>{{.}}</option>
+      {{end}}
+    </select>
+  </label>
+  {{with index .Errors "timezone"}}<small class="field-error">{{.}}</small>{{end}}
+
+  <div class="grid">
+    <label>
+      Business hours start
+      <input type="time" name="business_hours_start" value="{{.Form.HoursStart}}" required>
+    </label>
+    <label>
+      Business hours end
+      <input type="time" name="business_hours_end" value="{{.Form.HoursEnd}}" required>
+    </label>
+  </div>
+  {{with index .Errors "business_hours_start"}}<small class="field-error">{{.}}</small>{{end}}
+  {{with index .Errors "business_hours_end"}}<small class="field-error">{{.}}</small>{{end}}
+
+  <fieldset>
+    <legend>Business days</legend>
+    <label><input type="checkbox" name="days" value="1" {{if .Form.HasDay 1}}checked{{end}}> Monday</label>
+    <label><input type="checkbox" name="days" value="2" {{if .Form.HasDay 2}}checked{{end}}> Tuesday</label>
+    <label><input type="checkbox" name="days" value="3" {{if .Form.HasDay 3}}checked{{end}}> Wednesday</label>
+    <label><input type="checkbox" name="days" value="4" {{if .Form.HasDay 4}}checked{{end}}> Thursday</label>
+    <label><input type="checkbox" name="days" value="5" {{if .Form.HasDay 5}}checked{{end}}> Friday</label>
+    <label><input type="checkbox" name="days" value="6" {{if .Form.HasDay 6}}checked{{end}}> Saturday</label>
+    <label><input type="checkbox" name="days" value="7" {{if .Form.HasDay 7}}checked{{end}}> Sunday</label>
+  </fieldset>
+
+  <label>
+    Brief time
+    <input type="time" name="brief_time" value="{{.Form.BriefTime}}" required>
+  </label>
+  {{with index .Errors "brief_time"}}<small class="field-error">{{.}}</small>{{end}}
+
+  <button type="submit">Create client</button>
+</form>
+{{end}}

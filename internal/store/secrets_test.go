@@ -56,6 +56,39 @@ func TestSaveAndGetSecret(t *testing.T) {
 	}
 }
 
+func TestListSecretKinds(t *testing.T) {
+	db := newTestDB(t)
+	ctx := context.Background()
+	client := createTestClient(t, db)
+	kr := newTestKeyring(t)
+
+	if err := SaveSecret(ctx, db.Pool, kr, client.ID, SecretWAToken, "token"); err != nil {
+		t.Fatalf("save token: %v", err)
+	}
+	if err := SaveSecret(ctx, db.Pool, kr, client.ID, SecretLLMKey, "key"); err != nil {
+		t.Fatalf("save key: %v", err)
+	}
+
+	kinds, err := ListSecretKinds(ctx, db.Pool, client.ID)
+	if err != nil {
+		t.Fatalf("list secret kinds: %v", err)
+	}
+	if !kinds[SecretWAToken] || !kinds[SecretLLMKey] {
+		t.Errorf("kinds = %v, want token and llm key", kinds)
+	}
+	if kinds[SecretWAAppSecret] {
+		t.Error("app secret reported as set")
+	}
+
+	other, err := ListSecretKinds(ctx, db.Pool, uuid.New())
+	if err != nil {
+		t.Fatalf("list other secret kinds: %v", err)
+	}
+	if len(other) != 0 {
+		t.Errorf("other client kinds = %v, want empty", other)
+	}
+}
+
 func TestSaveSecretUpsert(t *testing.T) {
 	db := newTestDB(t)
 	ctx := context.Background()

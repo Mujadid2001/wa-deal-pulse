@@ -23,6 +23,12 @@ type Client struct {
 	CreatedAt        time.Time
 }
 
+type ClientSummary struct {
+	Client
+	NumberCount int
+	LeadCount   int
+}
+
 type Number struct {
 	ID                 uuid.UUID
 	ClientID           uuid.UUID

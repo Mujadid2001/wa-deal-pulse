@@ -88,6 +88,37 @@ func TestUpdateClient(t *testing.T) {
 	}
 }
 
+func TestListClientSummaries(t *testing.T) {
+	db := newTestDB(t)
+	ctx := context.Background()
+
+	withData := createTestClient(t, db)
+	empty := createTestClient(t, db)
+
+	number := createTestNumber(t, db, withData.ID, "summary-phone")
+	createTestLead(t, db, withData.ID, number.ID, "10000000001")
+	createTestLead(t, db, withData.ID, number.ID, "10000000002")
+
+	summaries, err := ListClientSummaries(ctx, db.Pool)
+	if err != nil {
+		t.Fatalf("list client summaries: %v", err)
+	}
+	if len(summaries) != 2 {
+		t.Fatalf("len(summaries) = %d, want 2", len(summaries))
+	}
+
+	byID := make(map[uuid.UUID]ClientSummary, len(summaries))
+	for _, summary := range summaries {
+		byID[summary.ID] = summary
+	}
+	if got := byID[withData.ID]; got.NumberCount != 1 || got.LeadCount != 2 {
+		t.Errorf("withData counts = numbers %d leads %d, want 1 and 2", got.NumberCount, got.LeadCount)
+	}
+	if got := byID[empty.ID]; got.NumberCount != 0 || got.LeadCount != 0 {
+		t.Errorf("empty counts = numbers %d leads %d, want 0 and 0", got.NumberCount, got.LeadCount)
+	}
+}
+
 func TestListClients(t *testing.T) {
 	db := newTestDB(t)
 	ctx := context.Background()

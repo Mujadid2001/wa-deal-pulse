@@ -1,0 +1,302 @@
+{{define "number-row"}}
+<tr id="number-{{.Number.ID}}">
+  <td>{{.Number.PhoneNumberID}}</td>
+  <td>{{with .Number.DisplayPhone}}{{.}}{{end}}</td>
+  <td>{{with .Number.OwnerPhone}}{{.}}{{end}}</td>
+  <td>{{if .Number.Coexistence}}Yes{{else}}No{{end}}</td>
+  <td>{{if .Number.KillSwitch}}Paused{{else}}Active{{end}}</td>
+  <td>
+    <form method="post" action="/admin/numbers/{{.Number.ID}}/kill-switch" hx-post="/admin/numbers/{{.Number.ID}}/kill-switch" hx-target="closest tr" hx-swap="outerHTML">
+      {{csrfField .CSRF}}
+      <input type="hidden" name="client_id" value="{{.ClientID}}">
+      <button type="submit" class="{{if .Number.KillSwitch}}secondary{{end}}">{{if .Number.KillSwitch}}Resume AI{{else}}Pause AI{{end}}</button>
+    </form>
+  </td>
+</tr>
+{{end}}
+
+{{define "content"}}
+<p><a href="/admin/clients">&larr; Clients</a></p>
+<h1>{{.Client.Name}}</h1>
+
+<aside>
+  <h2>Readiness checklist</h2>
+  <ul>
+    {{range .Readiness}}
+    <li data-check="{{.Key}}" data-ready="{{if .OK}}true{{else}}false{{end}}" class="{{if .OK}}ready-ok{{else}}ready-missing{{end}}">
+      {{if .OK}}OK{{else}}Missing{{end}}: {{.Label}}
+    </li>
+    {{end}}
+  </ul>
+</aside>
+
+<section>
+  <h2>Client details</h2>
+  <form method="post" action="/admin/clients/{{.Client.ID}}">
+    {{csrfField .CSRF}}
+    <label>
+      Name
+      <input type="text" name="name" value="{{.Form.Name}}" required>
+    </label>
+    {{with index .ClientErrors "name"}}<small class="field-error">{{.}}</small>{{end}}
+
+    <div class="grid">
+      <label>
+        Plan
+        <select name="plan" required>
+          <option value="starter" {{if eq .Form.Plan "starter"}}selected{{end}}>Starter</option>
+          <option value="growth" {{if eq .Form.Plan "growth"}}selected{{end}}>Growth</option>
+        </select>
+      </label>
+      <label>
+        Status
+        <select name="status" required>
+          <option value="active" {{if eq .Form.Status "active"}}selected{{end}}>Active</option>
+          <option value="paused" {{if eq .Form.Status "paused"}}selected{{end}}>Paused</option>
+        </select>
+      </label>
+      <label>
+        Timezone
+        <select name="timezone" required>
+          {{range .Timezones}}
+          <option value="{{.}}" {{if eq . $.Form.Timezone}}selected{{end}}>{{.}}</option>
+          {{end}}
+        </select>
+      </label>
+    </div>
+    {{with index .ClientErrors "plan"}}<small class="field-error">{{.}}</small>{{end}}
+    {{with index .ClientErrors "status"}}<small class="field-error">{{.}}</small>{{end}}
+    {{with index .ClientErrors "timezone"}}<small class="field-error">{{.}}</small>{{end}}
+
+    <div class="grid">
+      <label>
+        Business hours start
+        <input type="time" name="business_hours_start" value="{{.Form.HoursStart}}" required>
+      </label>
+      <label>
+        Business hours end
+        <input type="time" name="business_hours_end" value="{{.Form.HoursEnd}}" required>
+      </label>
+      <label>
+        Brief time
+        <input type="time" name="brief_time" value="{{.Form.BriefTime}}" required>
+      </label>
+    </div>
+    {{with index .ClientErrors "business_hours_start"}}<small class="field-error">{{.}}</small>{{end}}
+    {{with index .ClientErrors "business_hours_end"}}<small class="field-error">{{.}}</small>{{end}}
+    {{with index .ClientErrors "brief_time"}}<small class="field-error">{{.}}</small>{{end}}
+
+    <fieldset>
+      <legend>Business days</legend>
+      <label><input type="checkbox" name="days" value="1" {{if .Form.HasDay 1}}checked{{end}}> Monday</label>
+      <label><input type="checkbox" name="days" value="2" {{if .Form.HasDay 2}}checked{{end}}> Tuesday</label>
+      <label><input type="checkbox" name="days" value="3" {{if .Form.HasDay 3}}checked{{end}}> Wednesday</label>
+      <label><input type="checkbox" name="days" value="4" {{if .Form.HasDay 4}}checked{{end}}> Thursday</label>
+      <label><input type="checkbox" name="days" value="5" {{if .Form.HasDay 5}}checked{{end}}> Friday</label>
+      <label><input type="checkbox" name="days" value="6" {{if .Form.HasDay 6}}checked{{end}}> Saturday</label>
+      <label><input type="checkbox" name="days" value="7" {{if .Form.HasDay 7}}checked{{end}}> Sunday</label>
+    </fieldset>
+
+    <div class="grid">
+      <label>
+        Sheet ID
+        <input type="text" name="sheet_id" value="{{.Form.SheetID}}">
+      </label>
+      <label>
+        Sheet tab
+        <input type="text" name="sheet_tab" value="{{.Form.SheetTab}}">
+      </label>
+    </div>
+    <div class="grid">
+      <label>
+        CRM webhook URL
+        <input type="url" name="crm_webhook_url" value="{{.Form.CRMWebhookURL}}">
+      </label>
+      <label>
+        CRM webhook secret
+        <input type="password" name="crm_webhook_secret" placeholder="Leave blank to keep unchanged" autocomplete="new-password">
+      </label>
+    </div>
+
+    <button type="submit">Save client</button>
+  </form>
+</section>
+
+<section>
+  <h2>Numbers</h2>
+  {{with .NewNumber}}
+  <article>
+    <h3>Number connected</h3>
+    <p>
+      Webhook URL: <code>{{.WebhookURL}}</code>
+      <button type="button" data-copy="{{.WebhookURL}}">Copy</button>
+    </p>
+    <p>
+      Verify token: <code>{{.VerifyToken}}</code>
+      <button type="button" data-copy="{{.VerifyToken}}">Copy</button>
+    </p>
+  </article>
+  {{end}}
+
+  <table>
+    <thead>
+      <tr>
+        <th>Phone number ID</th>
+        <th>Display phone</th>
+        <th>Owner phone</th>
+        <th>Coexistence</th>
+        <th>AI state</th>
+        <th>Kill switch</th>
+      </tr>
+    </thead>
+    <tbody>
+      {{range .Numbers}}{{template "number-row" .}}{{else}}
+      <tr><td colspan="6">No numbers connected yet.</td></tr>
+      {{end}}
+    </tbody>
+  </table>
+
+  <h3>Add number</h3>
+  <form method="post" action="/admin/clients/{{.Client.ID}}/numbers">
+    {{csrfField .CSRF}}
+    <div class="grid">
+      <label>
+        Phone number ID
+        <input type="text" name="phone_number_id" value="{{.AddForm.PhoneNumberID}}" required>
+      </label>
+      <label>
+        Display phone
+        <input type="text" name="display_phone" value="{{.AddForm.DisplayPhone}}">
+      </label>
+      <label>
+        Owner phone
+        <input type="text" name="owner_phone" value="{{.AddForm.OwnerPhone}}">
+      </label>
+    </div>
+    {{with index .AddErrors "phone_number_id"}}<small class="field-error">{{.}}</small>{{end}}
+    {{with index .AddErrors "display_phone"}}<small class="field-error">{{.}}</small>{{end}}
+    {{with index .AddErrors "owner_phone"}}<small class="field-error">{{.}}</small>{{end}}
+    {{with index .AddErrors "number"}}<small class="field-error">{{.}}</small>{{end}}
+    <label>
+      <input type="checkbox" name="coexistence" value="1" {{if .AddForm.Coexistence}}checked{{end}}>
+      Coexistence
+    </label>
+    <button type="submit">Add number</button>
+  </form>
+</section>
+
+<section>
+  <h2>Secrets</h2>
+  <ul>
+    <li>WhatsApp token: {{if index .SecretKinds "wa_token"}}set{{else}}not set{{end}}</li>
+    <li>WhatsApp app secret: {{if index .SecretKinds "wa_app_secret"}}set{{else}}not set{{end}}</li>
+    <li>LLM API key: {{if index .SecretKinds "llm_key"}}set{{else}}not set{{end}}</li>
+  </ul>
+  {{if .SecretsSaved}}<p role="status">Secrets saved.</p>{{end}}
+  <form method="post" action="/admin/clients/{{.Client.ID}}/secrets">
+    {{csrfField .CSRF}}
+    <label>
+      WhatsApp token
+      <input type="password" name="wa_token" placeholder="Leave blank to keep unchanged" autocomplete="new-password">
+    </label>
+    <label>
+      WhatsApp app secret
+      <input type="password" name="wa_app_secret" placeholder="Leave blank to keep unchanged" autocomplete="new-password">
+    </label>
+    <label>
+      LLM API key
+      <input type="password" name="llm_key" placeholder="Leave blank to keep unchanged" autocomplete="new-password">
+    </label>
+    <button type="submit">Save secrets</button>
+  </form>
+</section>
+
+<section>
+  <h2>Knowledge base</h2>
+  <form method="post" action="/admin/clients/{{.Client.ID}}/knowledge">
+    {{csrfField .CSRF}}
+    <div class="knowledge-field">
+      <label>
+        FAQ
+        <textarea name="faq" rows="4" data-counter>{{.Knowledge.FAQ}}</textarea>
+      </label>
+      <small data-counter-output>{{len .Knowledge.FAQ}} characters</small>
+      <small class="char-warning" data-counter-warning {{if le (len .Knowledge.FAQ) 8000}}hidden{{end}}>Warning: over 8000 characters.</small>
+    </div>
+    <div class="knowledge-field">
+      <label>
+        Pricing
+        <textarea name="pricing" rows="4" data-counter>{{.Knowledge.Pricing}}</textarea>
+      </label>
+      <small data-counter-output>{{len .Knowledge.Pricing}} characters</small>
+      <small class="char-warning" data-counter-warning {{if le (len .Knowledge.Pricing) 8000}}hidden{{end}}>Warning: over 8000 characters.</small>
+    </div>
+    <div class="knowledge-field">
+      <label>
+        Services
+        <textarea name="services" rows="4" data-counter>{{.Knowledge.Services}}</textarea>
+      </label>
+      <small data-counter-output>{{len .Knowledge.Services}} characters</small>
+      <small class="char-warning" data-counter-warning {{if le (len .Knowledge.Services) 8000}}hidden{{end}}>Warning: over 8000 characters.</small>
+    </div>
+    <div class="knowledge-field">
+      <label>
+        Tone
+        <textarea name="tone" rows="3" data-counter>{{.Knowledge.Tone}}</textarea>
+      </label>
+      <small data-counter-output>{{len .Knowledge.Tone}} characters</small>
+      <small class="char-warning" data-counter-warning {{if le (len .Knowledge.Tone) 8000}}hidden{{end}}>Warning: over 8000 characters.</small>
+    </div>
+    <div class="knowledge-field">
+      <label>
+        Booking link
+        <textarea name="booking_link" rows="2" data-counter>{{.Knowledge.BookingLink}}</textarea>
+      </label>
+      <small data-counter-output>{{len .Knowledge.BookingLink}} characters</small>
+      <small class="char-warning" data-counter-warning {{if le (len .Knowledge.BookingLink) 8000}}hidden{{end}}>Warning: over 8000 characters.</small>
+    </div>
+    <div class="knowledge-field">
+      <label>
+        Qualifying questions (one per line)
+        <textarea name="qualifying_questions" rows="4" data-counter>{{.Knowledge.QualifyingQuestions}}</textarea>
+      </label>
+      <small data-counter-output>{{len .Knowledge.QualifyingQuestions}} characters</small>
+      <small class="char-warning" data-counter-warning {{if le (len .Knowledge.QualifyingQuestions) 8000}}hidden{{end}}>Warning: over 8000 characters.</small>
+    </div>
+    <button type="submit">Save knowledge base</button>
+  </form>
+</section>
+{{end}}
+
+{{define "scripts"}}
+<script>
+(function () {
+  document.querySelectorAll("textarea[data-counter]").forEach(function (el) {
+    var field = el.closest(".knowledge-field");
+    var output = field ? field.querySelector("[data-counter-output]") : null;
+    var warning = field ? field.querySelector("[data-counter-warning]") : null;
+    function update() {
+      var count = el.value.length;
+      if (output) output.textContent = count + " characters";
+      if (warning) warning.hidden = count <= 8000;
+    }
+    el.addEventListener("input", update);
+    update();
+  });
+
+  document.querySelectorAll("button[data-copy]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var value = btn.getAttribute("data-copy") || "";
+      if (navigator.clipboard) navigator.clipboard.writeText(value);
+      var previous = btn.textContent;
+      btn.textContent = "Copied";
+      btn.classList.add("copy-status");
+      setTimeout(function () {
+        btn.textContent = previous;
+        btn.classList.remove("copy-status");
+      }, 1500);
+    });
+  });
+})();
+</script>
+{{end}}

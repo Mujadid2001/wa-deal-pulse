@@ -39,6 +39,14 @@ func TestCreateAndGetNumber(t *testing.T) {
 		t.Errorf("phone_number_id = %q, want phone-1", byID.PhoneNumberID)
 	}
 
+	byIDOnly, err := GetNumberByID(ctx, db.Pool, n.ID)
+	if err != nil {
+		t.Fatalf("get number by id: %v", err)
+	}
+	if byIDOnly.ClientID != client.ID {
+		t.Errorf("client_id = %v, want %v", byIDOnly.ClientID, client.ID)
+	}
+
 	byToken, err := GetNumberByWebhookToken(ctx, db.Pool, n.WebhookToken)
 	if err != nil {
 		t.Fatalf("get number by webhook token: %v", err)
