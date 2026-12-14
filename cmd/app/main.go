@@ -11,6 +11,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/Mujadid2001/wa-deal-pulse/internal/admin"
 	"github.com/Mujadid2001/wa-deal-pulse/internal/brief"
 	"github.com/Mujadid2001/wa-deal-pulse/internal/clock"
 	"github.com/Mujadid2001/wa-deal-pulse/internal/config"
@@ -198,7 +199,19 @@ func runServe() {
 		Logger:   logger,
 	}
 
+	adminHandler, err := admin.New(admin.Config{
+		AdminEmail:        cfg.AdminEmail,
+		AdminPasswordHash: cfg.AdminPasswordHash,
+		SessionSecret:     cfg.SessionSecret,
+		AppEnv:            cfg.AppEnv,
+	}, clock.RealClock{})
+	if err != nil {
+		logger.Error("admin init failed", slog.String("error", err.Error()))
+		os.Exit(1)
+	}
+
 	router := httpx.NewRouter(*cfg, logger, webhookHandler)
+	httpx.MountAdmin(router, adminHandler)
 
 	server := &http.Server{
 		Addr:              cfg.HTTPAddr,

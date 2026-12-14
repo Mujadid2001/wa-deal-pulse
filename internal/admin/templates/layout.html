@@ -1,0 +1,29 @@
+{{define "layout"}}<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{if .Title}}{{.Title}} - {{end}}Deal Pulse Admin</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@picocss/pico@2/css/pico.min.css">
+  <script src="https://unpkg.com/htmx.org@2.0.4" defer></script>
+</head>
+<body>
+  <header class="container">
+    <nav>
+      <ul>
+        <li><strong>Deal Pulse Admin</strong></li>
+      </ul>
+      <ul>
+        <li><a href="/admin">Dashboard</a></li>
+        <li><a href="/admin/clients">Clients</a></li>
+        <li><a href="/admin/leads">Leads</a></li>
+        <li><a href="/admin/sync-problems">Sync problems</a></li>
+        <li><a href="/admin/logout">Logout</a></li>
+      </ul>
+    </nav>
+  </header>
+  <main class="container">
+    {{template "content" .}}
+  </main>
+</body>
+</html>{{end}}

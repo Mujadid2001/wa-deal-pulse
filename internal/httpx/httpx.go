@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/Mujadid2001/wa-deal-pulse/internal/config"
@@ -38,6 +39,17 @@ func NewRouter(cfg config.Config, logger *slog.Logger, webhooks ...WebhookHandle
 	}
 
 	return engine
+}
+
+func MountAdmin(engine *gin.Engine, handler http.Handler) {
+	engine.NoRoute(func(c *gin.Context) {
+		path := c.Request.URL.Path
+		if path == "/admin" || strings.HasPrefix(path, "/admin/") {
+			handler.ServeHTTP(c.Writer, c.Request)
+			return
+		}
+		c.Status(http.StatusNotFound)
+	})
 }
 
 func requestIDMiddleware() gin.HandlerFunc {

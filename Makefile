@@ -1,4 +1,4 @@
-.PHONY: run build test check up down migrate-up migrate-down migrate-test seed demo help
+.PHONY: run build test check hashpw up down migrate-up migrate-down migrate-test seed demo help
 
 -include .env
 export
@@ -13,6 +13,7 @@ help:
 	@echo "  build     - build the application"
 	@echo "  test      - run tests"
 	@echo "  check     - run format check, vet, and tests"
+	@echo "  hashpw    - generate an admin password hash (PASSWORD=...)"
 	@echo "  up        - start services (postgres, redis)"
 	@echo "  down      - stop services"
 	@echo "  migrate-up - run database migrations"
@@ -29,6 +30,9 @@ build:
 
 test:
 	go test -v ./...
+
+hashpw:
+	@go run ./cmd/hashpw "$(PASSWORD)"
 
 check:
 	@echo "Checking code formatting..."
