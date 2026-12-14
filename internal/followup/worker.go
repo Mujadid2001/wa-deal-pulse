@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"github.com/Mujadid2001/wa-deal-pulse/internal/clock"
@@ -12,12 +13,14 @@ import (
 	"github.com/Mujadid2001/wa-deal-pulse/internal/llm"
 	"github.com/Mujadid2001/wa-deal-pulse/internal/store"
 	"github.com/Mujadid2001/wa-deal-pulse/internal/wa"
+	"github.com/google/uuid"
 )
 
 const (
 	defaultTemplateName = "followup_nudge"
 	templateLanguage    = "en"
 	leadRepliedReason   = "lead_replied"
+	lockReleaseTimeout  = 5 * time.Second
 )
 
 type Worker struct {
@@ -43,6 +46,15 @@ type workerState struct {
 }
 
 func (w *Worker) Run(ctx context.Context, job jobs.FollowUp, _ jobs.Meta) error {
+	if w == nil || w.DB == nil || w.DB.Pool == nil {
+		return fmt.Errorf("followup: worker database is not configured")
+	}
+	release, err := w.lockLead(ctx, job.LeadID)
+	if err != nil {
+		return err
+	}
+	defer release()
+
 	state, err := w.loadState(ctx, job)
 	if err != nil || state == nil {
 		return err
@@ -66,6 +78,28 @@ func (w *Worker) Run(ctx context.Context, job jobs.FollowUp, _ jobs.Meta) error 
 	}
 
 	return w.send(ctx, state, job, now)
+}
+
+func (w *Worker) lockLead(ctx context.Context, leadID uuid.UUID) (func(), error) {
+	conn, err := w.DB.Pool.Acquire(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("followup: acquire lead lock connection: %w", err)
+	}
+
+	key := "followup:" + leadID.String()
+	if _, err := conn.Exec(ctx, `SELECT pg_advisory_lock(hashtext($1))`, key); err != nil {
+		conn.Release()
+		return nil, fmt.Errorf("followup: acquire lead lock: %w", err)
+	}
+
+	return func() {
+		unlockCtx, cancel := context.WithTimeout(context.Background(), lockReleaseTimeout)
+		defer cancel()
+		if _, err := conn.Exec(unlockCtx, `SELECT pg_advisory_unlock(hashtext($1))`, key); err != nil {
+			slog.Default().Warn("release follow-up lock failed", slog.String("error", err.Error()))
+		}
+		conn.Release()
+	}, nil
 }
 
 func (w *Worker) loadState(ctx context.Context, job jobs.FollowUp) (*workerState, error) {

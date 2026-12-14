@@ -16,6 +16,8 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+const llmCallTimeout = 4 * time.Second
+
 func (w *Worker) deliver(
 	ctx context.Context,
 	state *workerState,
@@ -102,7 +104,8 @@ func (w *Worker) composeText(ctx context.Context, state *workerState) (string, e
 		return "", fmt.Errorf("followup: load recent messages: %w", err)
 	}
 
-	response, err := w.Provider.Converse(ctx, apiKey, llm.Request{
+	callCtx, cancel := context.WithTimeout(ctx, llmCallTimeout)
+	response, err := w.Provider.Converse(callCtx, apiKey, llm.Request{
 		Model: w.Model,
 		Business: llm.BusinessContext{
 			Name:        state.client.Name,
@@ -122,6 +125,7 @@ func (w *Worker) composeText(ctx context.Context, state *workerState) (string, e
 		History: historyFromMessages(messages),
 		Purpose: "followup",
 	})
+	cancel()
 	if err != nil {
 		return "", err
 	}

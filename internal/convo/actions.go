@@ -131,8 +131,12 @@ func (h *Handler) handleNonText(
 		return nil
 	}
 
-	if err := h.sendText(ctx, client, number, lead.Phone, mediaAcknowledgement); err != nil {
+	waMessageID, err := h.sendReply(ctx, client, number, lead.Phone, mediaAcknowledgement)
+	if err != nil {
 		return fmt.Errorf("send media acknowledgement: %w", err)
+	}
+	if err := h.recordOutbound(ctx, conversationID, mediaAcknowledgement, waMessageID); err != nil {
+		return err
 	}
 	if err := store.InsertAuditEvent(ctx, h.DB.Pool, client.ID, "needs_human_review",
 		map[string]string{"type": msgType}); err != nil {
@@ -156,8 +160,12 @@ func (h *Handler) handleLLMFailure(
 		return nil
 	}
 
-	if err := h.sendText(ctx, client, number, lead.Phone, h.fallbackText()); err != nil {
+	fallback := h.fallbackText()
+	waMessageID, err := h.sendReply(ctx, client, number, lead.Phone, fallback)
+	if err != nil {
 		h.log().Warn("fallback message send failed", slog.String("error", err.Error()))
+	} else if err := h.recordOutbound(ctx, conversationID, fallback, waMessageID); err != nil {
+		return err
 	}
 
 	return h.DB.WithTx(ctx, func(tx pgx.Tx) error {
@@ -207,14 +215,27 @@ func (h *Handler) converse(ctx context.Context, client *store.Client, request ll
 	return llm.Response{}, llm.ErrBadResponse
 }
 
-func (h *Handler) sendText(
+func (h *Handler) recordOutbound(
 	ctx context.Context,
-	client *store.Client,
-	number *store.Number,
-	to, body string,
+	conversationID uuid.UUID,
+	body, waMessageID string,
 ) error {
-	_, err := h.sendWithCredentials(ctx, client, number, to, body)
-	return err
+	now := h.now()
+	if _, _, err := store.InsertMessage(ctx, h.DB.Pool, store.Message{
+		ConversationID: conversationID,
+		Direction:      "out",
+		SenderType:     "ai",
+		MsgType:        "text",
+		Body:           body,
+		WAMessageID:    &waMessageID,
+		CreatedAt:      now,
+	}); err != nil {
+		return fmt.Errorf("insert outbound message: %w", err)
+	}
+	if err := store.UpdateConversationOutbound(ctx, h.DB.Pool, conversationID, now); err != nil {
+		return fmt.Errorf("update conversation outbound: %w", err)
+	}
+	return nil
 }
 
 func (h *Handler) sendReply(

@@ -3,6 +3,7 @@ package sync
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -59,5 +60,36 @@ func TestCRMSendNon2xxIsError(t *testing.T) {
 	crm := &CRM{Client: server.Client()}
 	if err := crm.Send(context.Background(), server.URL, "s3cret", store.Lead{Phone: "+923001234567"}); err == nil {
 		t.Fatal("expected error for non-2xx response")
+	}
+}
+
+type failingBody struct{}
+
+func (failingBody) Read([]byte) (int, error) {
+	return 0, errors.New("read boom")
+}
+
+func (failingBody) Close() error {
+	return nil
+}
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(req *http.Request) (*http.Response, error) {
+	return f(req)
+}
+
+func TestCRMSendReportsBodyReadError(t *testing.T) {
+	client := &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		return &http.Response{
+			StatusCode: http.StatusOK,
+			Body:       failingBody{},
+			Header:     make(http.Header),
+			Request:    req,
+		}, nil
+	})}
+	crm := &CRM{Client: client}
+	if err := crm.Send(context.Background(), "https://crm.example/hook", "s3cret", store.Lead{}); err == nil {
+		t.Fatal("expected body read error")
 	}
 }

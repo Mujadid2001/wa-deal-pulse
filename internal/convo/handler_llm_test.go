@@ -122,3 +122,30 @@ func TestHandleInboundRetriesBadValidationOnce(t *testing.T) {
 		t.Fatalf("sent = %+v", sender.Sent())
 	}
 }
+
+func TestHandleInboundDuplicateFallbackJobSendsOnce(t *testing.T) {
+	db := newTestDB(t)
+	keyring := testKeyring(t)
+	clk := clock.NewFakeClock(time.Date(2026, 12, 13, 10, 0, 0, 0, time.UTC))
+	f := newFixture(t, db, keyring, clk, "text", "Hello")
+
+	provider := &scriptedProvider{errs: []error{errors.New("llm down"), errors.New("llm down")}}
+	sender := newFakeSender(t)
+	enqueuer := &jobs.FakeEnqueuer{}
+	handler := newHandler(db, keyring, sender, provider,
+		&fakeLocker{}, &fakeLimiter{}, enqueuer, &fakeFollowUps{}, clk)
+	ctx := context.Background()
+
+	if err := handler.HandleInbound(ctx, fakeJob(f), jobs.Meta{}); err != nil {
+		t.Fatalf("first handle: %v", err)
+	}
+	if err := handler.HandleInbound(ctx, fakeJob(f), jobs.Meta{}); err != nil {
+		t.Fatalf("duplicate handle: %v", err)
+	}
+	if provider.calls != 1 {
+		t.Fatalf("provider calls = %d, want 1", provider.calls)
+	}
+	if len(sender.Sent()) != 1 {
+		t.Fatalf("sent = %d, want 1", len(sender.Sent()))
+	}
+}

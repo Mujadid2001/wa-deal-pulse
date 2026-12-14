@@ -39,11 +39,11 @@ func (w *Worker) Scan(ctx context.Context, _ jobs.BriefScan, _ jobs.Meta) error 
 func (w *Worker) scanClient(ctx context.Context, client store.Client, now time.Time) error {
 	loc, err := time.LoadLocation(client.Timezone)
 	if err != nil {
-		return nil
+		return fmt.Errorf("load client timezone: %w", err)
 	}
 	hour, minute, err := parseBriefTime(client.BriefTime)
 	if err != nil {
-		return nil
+		return err
 	}
 
 	localNow := now.In(loc)

@@ -228,3 +228,38 @@ func TestHandleInboundExtractionNeverErasesKnownValues(t *testing.T) {
 		t.Fatalf("lead fields were erased: %+v", lead)
 	}
 }
+
+func TestHandleInboundDuplicateMediaJobAcknowledgesOnce(t *testing.T) {
+	db := newTestDB(t)
+	keyring := testKeyring(t)
+	clk := clock.NewFakeClock(time.Date(2026, 12, 13, 10, 0, 0, 0, time.UTC))
+	f := newFixture(t, db, keyring, clk, "image", "")
+
+	sender := newFakeSender(t)
+	handler := newHandler(db, keyring, sender, &scriptedProvider{},
+		&fakeLocker{}, &fakeLimiter{}, &jobs.FakeEnqueuer{}, &fakeFollowUps{}, clk)
+	ctx := context.Background()
+
+	if err := handler.HandleInbound(ctx, fakeJob(f), jobs.Meta{}); err != nil {
+		t.Fatalf("first handle: %v", err)
+	}
+	if err := handler.HandleInbound(ctx, fakeJob(f), jobs.Meta{}); err != nil {
+		t.Fatalf("duplicate handle: %v", err)
+	}
+	if len(sender.Sent()) != 1 {
+		t.Fatalf("sent = %d, want 1", len(sender.Sent()))
+	}
+	messages, err := store.ListMessages(ctx, db.Pool, f.conversation.ID)
+	if err != nil {
+		t.Fatalf("list messages: %v", err)
+	}
+	outbound := 0
+	for _, message := range messages {
+		if message.Direction == "out" {
+			outbound++
+		}
+	}
+	if outbound != 1 {
+		t.Fatalf("outbound messages = %d, want 1", outbound)
+	}
+}

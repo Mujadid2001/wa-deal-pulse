@@ -149,3 +149,23 @@ func jobClientIDs(t *testing.T, enqueuer *jobs.FakeEnqueuer) []any {
 	}
 	return ids
 }
+
+func TestScanReportsInvalidClientConfig(t *testing.T) {
+	db := newTestDB(t)
+	createClient(t, db, "Bad Timezone", "Not/AZone", "20:00")
+	createClient(t, db, "Bad Brief Time", "UTC", "not-a-time")
+
+	enqueuer := &jobs.FakeEnqueuer{}
+	worker := &Worker{
+		DB:       db,
+		Enqueuer: enqueuer,
+		Clock:    fakeClock(time.Date(2026, 12, 14, 20, 0, 0, 0, time.UTC)),
+	}
+
+	if err := worker.Scan(context.Background(), jobs.BriefScan{}, jobs.Meta{}); err == nil {
+		t.Fatal("expected invalid client config error")
+	}
+	if enqueuer.Len() != 0 {
+		t.Fatalf("jobs = %d, want 0", enqueuer.Len())
+	}
+}

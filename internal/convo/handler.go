@@ -133,20 +133,8 @@ func (h *Handler) HandleInbound(ctx context.Context, job jobs.HandleInbound, _ j
 		return err
 	}
 
-	now := h.now()
-	if _, _, err := store.InsertMessage(ctx, h.DB.Pool, store.Message{
-		ConversationID: conversation.ID,
-		Direction:      "out",
-		SenderType:     "ai",
-		MsgType:        "text",
-		Body:           response.Reply,
-		WAMessageID:    &waMessageID,
-		CreatedAt:      now,
-	}); err != nil {
-		return fmt.Errorf("insert outbound message: %w", err)
-	}
-	if err := store.UpdateConversationOutbound(ctx, h.DB.Pool, conversation.ID, now); err != nil {
-		return fmt.Errorf("update conversation outbound: %w", err)
+	if err := h.recordOutbound(ctx, conversation.ID, response.Reply, waMessageID); err != nil {
+		return err
 	}
 
 	if err := h.DB.WithTx(ctx, func(tx pgx.Tx) error {

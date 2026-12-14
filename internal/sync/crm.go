@@ -49,10 +49,13 @@ func (c *CRM) Send(ctx context.Context, webhookURL, secret string, lead store.Le
 		return fmt.Errorf("sync: post crm webhook: %w", err)
 	}
 	defer resp.Body.Close()
-	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, maxCRMReadBytes))
+	_, readErr := io.Copy(io.Discard, io.LimitReader(resp.Body, maxCRMReadBytes))
 
 	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
 		return fmt.Errorf("sync: crm webhook returned status %d", resp.StatusCode)
+	}
+	if readErr != nil {
+		return fmt.Errorf("sync: read crm response: %w", readErr)
 	}
 	return nil
 }
