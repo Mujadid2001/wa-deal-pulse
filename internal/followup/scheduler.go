@@ -22,7 +22,7 @@ const (
 )
 
 type Locker interface {
-	IsLocked(ctx context.Context, conversationID uuid.UUID) (bool, error)
+	IsLocked(ctx context.Context, clientID, conversationID uuid.UUID) (bool, error)
 }
 
 type Scheduler struct {
@@ -44,14 +44,14 @@ func (s *Scheduler) ScheduleFollowUps(
 	if conv.LastInboundAt == nil || conv.OptedOut || mustSkipStatus(lead.Status) {
 		return nil
 	}
-	locked, err := s.isLocked(ctx, conv.ID)
+	locked, err := s.isLocked(ctx, lead.ClientID, conv.ID)
 	if err != nil {
 		return err
 	}
 	if locked {
 		return nil
 	}
-	return s.schedule(ctx, tx, lead.ID, *conv.LastInboundAt)
+	return s.schedule(ctx, tx, lead.ClientID, lead.ID, *conv.LastInboundAt)
 }
 
 func (s *Scheduler) validate() error {
@@ -64,19 +64,19 @@ func (s *Scheduler) validate() error {
 	return nil
 }
 
-func (s *Scheduler) isLocked(ctx context.Context, conversationID uuid.UUID) (bool, error) {
+func (s *Scheduler) isLocked(ctx context.Context, clientID, conversationID uuid.UUID) (bool, error) {
 	if s.Locker == nil {
 		return false, nil
 	}
-	locked, err := s.Locker.IsLocked(ctx, conversationID)
+	locked, err := s.Locker.IsLocked(ctx, clientID, conversationID)
 	if err != nil {
 		return false, fmt.Errorf("followup: check takeover lock: %w", err)
 	}
 	return locked, nil
 }
 
-func (s *Scheduler) schedule(ctx context.Context, tx pgx.Tx, leadID uuid.UUID, anchor time.Time) error {
-	sent, err := store.CountSentFollowUps(ctx, tx, leadID)
+func (s *Scheduler) schedule(ctx context.Context, tx pgx.Tx, clientID, leadID uuid.UUID, anchor time.Time) error {
+	sent, err := store.CountSentFollowUps(ctx, tx, clientID, leadID)
 	if err != nil {
 		return fmt.Errorf("followup: count sent follow-ups: %w", err)
 	}
@@ -84,7 +84,7 @@ func (s *Scheduler) schedule(ctx context.Context, tx pgx.Tx, leadID uuid.UUID, a
 		return nil
 	}
 
-	existing, err := store.GetFollowUpByLeadKindAnchor(ctx, tx, leadID, FollowUpFirst, anchor)
+	existing, err := store.GetFollowUpByLeadKindAnchor(ctx, tx, clientID, leadID, FollowUpFirst, anchor)
 	if err == nil && existing != nil {
 		return nil
 	}
@@ -104,7 +104,7 @@ func (s *Scheduler) schedule(ctx context.Context, tx pgx.Tx, leadID uuid.UUID, a
 		{kind: FollowUpFinal, at: anchor.Add(finalFollowupHours * time.Hour)},
 	}
 	for _, item := range items {
-		if err := s.insertAndEnqueue(ctx, tx, leadID, anchor, item.kind, item.at); err != nil {
+		if err := s.insertAndEnqueue(ctx, tx, clientID, leadID, anchor, item.kind, item.at); err != nil {
 			return err
 		}
 	}
@@ -114,16 +114,17 @@ func (s *Scheduler) schedule(ctx context.Context, tx pgx.Tx, leadID uuid.UUID, a
 func (s *Scheduler) insertAndEnqueue(
 	ctx context.Context,
 	tx pgx.Tx,
-	leadID uuid.UUID,
+	clientID, leadID uuid.UUID,
 	anchor time.Time,
 	kind string,
 	at time.Time,
 ) error {
 	row := &store.FollowUp{LeadID: leadID, Kind: kind, Anchor: anchor, ScheduledAt: at}
-	if err := store.InsertFollowUp(ctx, tx, row); err != nil {
+	if err := store.InsertFollowUp(ctx, tx, clientID, row); err != nil {
 		return fmt.Errorf("followup: insert %s follow-up: %w", kind, err)
 	}
 	if err := s.Enqueuer.EnqueueTx(ctx, tx, jobs.FollowUp{
+		ClientID:     clientID,
 		LeadID:       leadID,
 		FollowUpKind: kind,
 		Anchor:       anchor,

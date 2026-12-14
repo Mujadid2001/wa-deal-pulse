@@ -35,7 +35,7 @@ func (h *Handler) shouldStop(
 		return true, nil
 	}
 
-	outbound, err := store.HasOutboundAfter(ctx, h.DB.Pool, conversation.ID, message.CreatedAt)
+	outbound, err := store.HasOutboundAfter(ctx, h.DB.Pool, lead.ClientID, conversation.ID, message.CreatedAt)
 	if err != nil {
 		return false, fmt.Errorf("check outbound after: %w", err)
 	}
@@ -43,7 +43,7 @@ func (h *Handler) shouldStop(
 		return true, nil
 	}
 
-	newer, err := store.HasNewerInbound(ctx, h.DB.Pool, conversation.ID, message.CreatedAt)
+	newer, err := store.HasNewerInbound(ctx, h.DB.Pool, lead.ClientID, conversation.ID, message.CreatedAt)
 	if err != nil {
 		return false, fmt.Errorf("check newer inbound: %w", err)
 	}
@@ -51,7 +51,7 @@ func (h *Handler) shouldStop(
 		return true, nil
 	}
 
-	locked, err := h.takeoverLocked(ctx, conversation.ID)
+	locked, err := h.takeoverLocked(ctx, lead.ClientID, conversation.ID)
 	if err != nil {
 		return false, err
 	}
@@ -91,13 +91,13 @@ func (h *Handler) handleOptOut(
 	conversation *store.Conversation,
 ) error {
 	return h.DB.WithTx(ctx, func(tx pgx.Tx) error {
-		if err := store.SetOptedOut(ctx, tx, conversation.ID); err != nil {
+		if err := store.SetOptedOut(ctx, tx, client.ID, conversation.ID); err != nil {
 			return fmt.Errorf("set opted out: %w", err)
 		}
 		if err := store.SetLeadStatus(ctx, tx, client.ID, lead.ID, store.LeadOptedOut); err != nil {
 			return fmt.Errorf("set lead opted out: %w", err)
 		}
-		if err := store.SkipPendingFollowUps(ctx, tx, lead.ID, "opted_out"); err != nil {
+		if err := store.SkipPendingFollowUps(ctx, tx, client.ID, lead.ID, "opted_out"); err != nil {
 			return fmt.Errorf("skip follow ups on opt out: %w", err)
 		}
 		if err := store.InsertAuditEvent(ctx, tx, client.ID, "opted_out", nil); err != nil {
@@ -107,8 +107,8 @@ func (h *Handler) handleOptOut(
 	})
 }
 
-func (h *Handler) takeoverLocked(ctx context.Context, conversationID uuid.UUID) (bool, error) {
-	locked, err := h.currentLocker().IsLocked(ctx, conversationID)
+func (h *Handler) takeoverLocked(ctx context.Context, clientID, conversationID uuid.UUID) (bool, error) {
+	locked, err := h.currentLocker().IsLocked(ctx, clientID, conversationID)
 	if err != nil {
 		return false, fmt.Errorf("re-check takeover lock: %w", err)
 	}
@@ -123,7 +123,7 @@ func (h *Handler) handleNonText(
 	conversationID uuid.UUID,
 	msgType string,
 ) error {
-	locked, err := h.takeoverLocked(ctx, conversationID)
+	locked, err := h.takeoverLocked(ctx, client.ID, conversationID)
 	if err != nil {
 		return err
 	}
@@ -135,7 +135,7 @@ func (h *Handler) handleNonText(
 	if err != nil {
 		return fmt.Errorf("send media acknowledgement: %w", err)
 	}
-	if err := h.recordOutbound(ctx, conversationID, mediaAcknowledgement, waMessageID); err != nil {
+	if err := h.recordOutbound(ctx, client.ID, conversationID, mediaAcknowledgement, waMessageID); err != nil {
 		return err
 	}
 	if err := store.InsertAuditEvent(ctx, h.DB.Pool, client.ID, "needs_human_review",
@@ -152,7 +152,7 @@ func (h *Handler) handleLLMFailure(
 	number *store.Number,
 	conversationID uuid.UUID,
 ) error {
-	locked, err := h.takeoverLocked(ctx, conversationID)
+	locked, err := h.takeoverLocked(ctx, client.ID, conversationID)
 	if err != nil {
 		return err
 	}
@@ -164,7 +164,7 @@ func (h *Handler) handleLLMFailure(
 	waMessageID, err := h.sendReply(ctx, client, number, lead.Phone, fallback)
 	if err != nil {
 		h.log().Warn("fallback message send failed", slog.String("error", err.Error()))
-	} else if err := h.recordOutbound(ctx, conversationID, fallback, waMessageID); err != nil {
+	} else if err := h.recordOutbound(ctx, client.ID, conversationID, fallback, waMessageID); err != nil {
 		return err
 	}
 
@@ -175,7 +175,7 @@ func (h *Handler) handleLLMFailure(
 		if err := store.InsertAuditEvent(ctx, tx, client.ID, "llm_failed", nil); err != nil {
 			return fmt.Errorf("audit llm failure: %w", err)
 		}
-		return h.enqueueSync(ctx, tx, lead.ID)
+		return h.enqueueSync(ctx, tx, client.ID, lead.ID)
 	})
 }
 
@@ -217,11 +217,11 @@ func (h *Handler) converse(ctx context.Context, client *store.Client, request ll
 
 func (h *Handler) recordOutbound(
 	ctx context.Context,
-	conversationID uuid.UUID,
+	clientID, conversationID uuid.UUID,
 	body, waMessageID string,
 ) error {
 	now := h.now()
-	if _, _, err := store.InsertMessage(ctx, h.DB.Pool, store.Message{
+	if _, _, err := store.InsertMessage(ctx, h.DB.Pool, clientID, store.Message{
 		ConversationID: conversationID,
 		Direction:      "out",
 		SenderType:     "ai",
@@ -232,7 +232,7 @@ func (h *Handler) recordOutbound(
 	}); err != nil {
 		return fmt.Errorf("insert outbound message: %w", err)
 	}
-	if err := store.UpdateConversationOutbound(ctx, h.DB.Pool, conversationID, now); err != nil {
+	if err := store.UpdateConversationOutbound(ctx, h.DB.Pool, clientID, conversationID, now); err != nil {
 		return fmt.Errorf("update conversation outbound: %w", err)
 	}
 	return nil
@@ -269,11 +269,11 @@ func (h *Handler) sendWithCredentials(
 	return messageID, nil
 }
 
-func (h *Handler) enqueueSync(ctx context.Context, tx pgx.Tx, leadID uuid.UUID) error {
+func (h *Handler) enqueueSync(ctx context.Context, tx pgx.Tx, clientID, leadID uuid.UUID) error {
 	if h.Enqueuer == nil {
 		return nil
 	}
-	if err := h.Enqueuer.EnqueueTx(ctx, tx, jobs.SyncLead{LeadID: leadID}); err != nil {
+	if err := h.Enqueuer.EnqueueTx(ctx, tx, jobs.SyncLead{ClientID: clientID, LeadID: leadID}); err != nil {
 		return fmt.Errorf("enqueue sync lead: %w", err)
 	}
 	return nil

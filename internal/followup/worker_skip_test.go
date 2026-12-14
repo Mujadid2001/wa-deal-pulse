@@ -18,8 +18,8 @@ func TestWorkerSkipsEveryInvalidState(t *testing.T) {
 	}{
 		{
 			name: "row no longer scheduled",
-			setup: func(t *testing.T, db *store.DB, _ fixture, row *store.FollowUp) Locker {
-				if err := store.MarkFollowUpSent(context.Background(), db.Pool, row.ID); err != nil {
+			setup: func(t *testing.T, db *store.DB, f fixture, row *store.FollowUp) Locker {
+				if err := store.MarkFollowUpSent(context.Background(), db.Pool, f.lead.ClientID, row.ID); err != nil {
 					t.Fatalf("mark sent: %v", err)
 				}
 				return &fakeLocker{}
@@ -29,7 +29,7 @@ func TestWorkerSkipsEveryInvalidState(t *testing.T) {
 		{
 			name: "lead replied",
 			setup: func(t *testing.T, db *store.DB, f fixture, _ *store.FollowUp) Locker {
-				if err := store.UpdateConversationInbound(context.Background(), db.Pool, f.conversation.ID, f.anchor.Add(time.Hour)); err != nil {
+				if err := store.UpdateConversationInbound(context.Background(), db.Pool, f.lead.ClientID, f.conversation.ID, f.anchor.Add(time.Hour)); err != nil {
 					t.Fatalf("update inbound: %v", err)
 				}
 				return &fakeLocker{}
@@ -57,7 +57,7 @@ func TestWorkerSkipsEveryInvalidState(t *testing.T) {
 		{
 			name: "opted out conversation",
 			setup: func(t *testing.T, db *store.DB, f fixture, _ *store.FollowUp) Locker {
-				if err := store.SetOptedOut(context.Background(), db.Pool, f.conversation.ID); err != nil {
+				if err := store.SetOptedOut(context.Background(), db.Pool, f.lead.ClientID, f.conversation.ID); err != nil {
 					t.Fatalf("set opted out: %v", err)
 				}
 				return &fakeLocker{}
@@ -117,7 +117,7 @@ func TestWorkerSkipsEveryInvalidState(t *testing.T) {
 			setup: func(t *testing.T, db *store.DB, f fixture, _ *store.FollowUp) Locker {
 				for _, kind := range []string{FollowUpFirst, FollowUpFinal} {
 					row := insertRow(t, db, f, kind, f.anchor.Add(-time.Hour), f.anchor)
-					if err := store.MarkFollowUpSent(context.Background(), db.Pool, row.ID); err != nil {
+					if err := store.MarkFollowUpSent(context.Background(), db.Pool, f.lead.ClientID, row.ID); err != nil {
 						t.Fatalf("mark sent: %v", err)
 					}
 				}
@@ -145,7 +145,7 @@ func TestWorkerSkipsEveryInvalidState(t *testing.T) {
 			}
 
 			if err := worker.Run(context.Background(), jobs.FollowUp{
-				LeadID: f.lead.ID, FollowUpKind: FollowUpFirst,
+				ClientID: f.client.ID, LeadID: f.lead.ID, FollowUpKind: FollowUpFirst,
 				Anchor: f.anchor, ScheduledAt: scheduled,
 			}, jobs.Meta{}); err != nil {
 				t.Fatalf("run: %v", err)

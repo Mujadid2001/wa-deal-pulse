@@ -21,13 +21,13 @@ type Locker struct {
 	Logger *slog.Logger
 }
 
-func (l *Locker) Lock(ctx context.Context, conversationID uuid.UUID, ttl time.Duration, reason string) error {
+func (l *Locker) Lock(ctx context.Context, clientID, conversationID uuid.UUID, ttl time.Duration, reason string) error {
 	if l == nil || l.DB == nil || l.DB.Pool == nil {
 		return fmt.Errorf("takeover: locker database is not configured")
 	}
 
 	until := l.now().Add(ttl)
-	if err := store.SetTakeoverUntil(ctx, l.DB.Pool, conversationID, &until); err != nil {
+	if err := store.SetTakeoverUntil(ctx, l.DB.Pool, clientID, conversationID, &until); err != nil {
 		return fmt.Errorf("set takeover until: %w", err)
 	}
 
@@ -42,7 +42,7 @@ func (l *Locker) Lock(ctx context.Context, conversationID uuid.UUID, ttl time.Du
 	return nil
 }
 
-func (l *Locker) IsLocked(ctx context.Context, conversationID uuid.UUID) (bool, error) {
+func (l *Locker) IsLocked(ctx context.Context, clientID, conversationID uuid.UUID) (bool, error) {
 	if l == nil || l.DB == nil || l.DB.Pool == nil {
 		return false, fmt.Errorf("takeover: locker database is not configured")
 	}
@@ -60,7 +60,9 @@ func (l *Locker) IsLocked(ctx context.Context, conversationID uuid.UUID) (bool, 
 
 	var until *time.Time
 	err := l.DB.Pool.QueryRow(ctx,
-		`SELECT takeover_until FROM conversations WHERE id = $1`, conversationID).Scan(&until)
+		`SELECT c.takeover_until FROM conversations c
+		 JOIN leads l ON l.id = c.lead_id
+		 WHERE c.id = $2 AND l.client_id = $1`, clientID, conversationID).Scan(&until)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, store.ErrNotFound
 	}
@@ -71,12 +73,12 @@ func (l *Locker) IsLocked(ctx context.Context, conversationID uuid.UUID) (bool, 
 	return until != nil && until.After(l.now()), nil
 }
 
-func (l *Locker) Release(ctx context.Context, conversationID uuid.UUID) error {
+func (l *Locker) Release(ctx context.Context, clientID, conversationID uuid.UUID) error {
 	if l == nil || l.DB == nil || l.DB.Pool == nil {
 		return fmt.Errorf("takeover: locker database is not configured")
 	}
 
-	if err := store.SetTakeoverUntil(ctx, l.DB.Pool, conversationID, nil); err != nil {
+	if err := store.SetTakeoverUntil(ctx, l.DB.Pool, clientID, conversationID, nil); err != nil {
 		return fmt.Errorf("clear takeover until: %w", err)
 	}
 

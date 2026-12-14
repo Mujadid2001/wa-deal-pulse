@@ -26,7 +26,7 @@ func scanMessage(row pgx.Row, m *Message) error {
 	)
 }
 
-func InsertMessage(ctx context.Context, q Querier, m Message) (uuid.UUID, bool, error) {
+func InsertMessage(ctx context.Context, q Querier, clientID uuid.UUID, m Message) (uuid.UUID, bool, error) {
 	var createdAt *time.Time
 	if !m.CreatedAt.IsZero() {
 		createdAt = &m.CreatedAt
@@ -36,11 +36,16 @@ func InsertMessage(ctx context.Context, q Querier, m Message) (uuid.UUID, bool, 
 	err := q.QueryRow(ctx,
 		`INSERT INTO messages
 			(conversation_id, direction, sender_type, msg_type, body, wa_message_id, delivery_status, created_at)
-		 VALUES ($1, $2, $3, COALESCE(NULLIF($4, ''), 'text'), $5, $6, $7, COALESCE($8, now()))
+		 SELECT $1, $2, $3, COALESCE(NULLIF($4, ''), 'text'), $5, $6, $7, COALESCE($8, now())
+		 WHERE EXISTS (
+			SELECT 1 FROM conversations c
+			JOIN leads l ON l.id = c.lead_id
+			WHERE c.id = $1 AND l.client_id = $9
+		 )
 		 ON CONFLICT (wa_message_id) DO NOTHING
 		 RETURNING id`,
 		m.ConversationID, m.Direction, m.SenderType, m.MsgType, m.Body,
-		m.WAMessageID, m.DeliveryStatus, createdAt,
+		m.WAMessageID, m.DeliveryStatus, createdAt, clientID,
 	).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return uuid.Nil, false, nil
@@ -52,15 +57,20 @@ func InsertMessage(ctx context.Context, q Querier, m Message) (uuid.UUID, bool, 
 	return id, true, nil
 }
 
-func ListRecentMessages(ctx context.Context, q Querier, conversationID uuid.UUID, limit int) ([]Message, error) {
+func ListRecentMessages(ctx context.Context, q Querier, clientID, conversationID uuid.UUID, limit int) ([]Message, error) {
 	rows, err := q.Query(ctx,
 		`SELECT `+messageColumns+` FROM (
 			SELECT `+messageColumns+` FROM messages
-			WHERE conversation_id = $1
+			WHERE conversation_id = $2
+			  AND EXISTS (
+				SELECT 1 FROM conversations c
+				JOIN leads l ON l.id = c.lead_id
+				WHERE c.id = $2 AND l.client_id = $1
+			  )
 			ORDER BY created_at DESC, id DESC
-			LIMIT $2
+			LIMIT $3
 		 ) AS recent
-		 ORDER BY created_at, id`, conversationID, limit)
+		 ORDER BY created_at, id`, clientID, conversationID, limit)
 	if err != nil {
 		return nil, fmt.Errorf("list recent messages: %w", err)
 	}
@@ -96,26 +106,36 @@ func GetMessageByWAID(ctx context.Context, q Querier, clientID uuid.UUID, waMess
 	return &m, nil
 }
 
-func HasNewerInbound(ctx context.Context, q Querier, conversationID uuid.UUID, afterCreatedAt time.Time) (bool, error) {
+func HasNewerInbound(ctx context.Context, q Querier, clientID, conversationID uuid.UUID, afterCreatedAt time.Time) (bool, error) {
 	var exists bool
 	err := q.QueryRow(ctx,
 		`SELECT EXISTS (
 			SELECT 1 FROM messages
-			WHERE conversation_id = $1 AND direction = 'in' AND created_at > $2
-		)`, conversationID, afterCreatedAt).Scan(&exists)
+			WHERE conversation_id = $2 AND direction = 'in' AND created_at > $3
+			  AND EXISTS (
+				SELECT 1 FROM conversations c
+				JOIN leads l ON l.id = c.lead_id
+				WHERE c.id = $2 AND l.client_id = $1
+			  )
+		)`, clientID, conversationID, afterCreatedAt).Scan(&exists)
 	if err != nil {
 		return false, fmt.Errorf("has newer inbound: %w", err)
 	}
 	return exists, nil
 }
 
-func HasOutboundAfter(ctx context.Context, q Querier, conversationID uuid.UUID, afterCreatedAt time.Time) (bool, error) {
+func HasOutboundAfter(ctx context.Context, q Querier, clientID, conversationID uuid.UUID, afterCreatedAt time.Time) (bool, error) {
 	var exists bool
 	err := q.QueryRow(ctx,
 		`SELECT EXISTS (
 			SELECT 1 FROM messages
-			WHERE conversation_id = $1 AND direction = 'out' AND created_at > $2
-		)`, conversationID, afterCreatedAt).Scan(&exists)
+			WHERE conversation_id = $2 AND direction = 'out' AND created_at > $3
+			  AND EXISTS (
+				SELECT 1 FROM conversations c
+				JOIN leads l ON l.id = c.lead_id
+				WHERE c.id = $2 AND l.client_id = $1
+			  )
+		)`, clientID, conversationID, afterCreatedAt).Scan(&exists)
 	if err != nil {
 		return false, fmt.Errorf("has outbound after: %w", err)
 	}
@@ -140,10 +160,16 @@ func UpdateDeliveryStatus(ctx context.Context, q Querier, clientID uuid.UUID, wa
 	return nil
 }
 
-func ListMessages(ctx context.Context, q Querier, conversationID uuid.UUID) ([]Message, error) {
+func ListMessages(ctx context.Context, q Querier, clientID, conversationID uuid.UUID) ([]Message, error) {
 	rows, err := q.Query(ctx,
-		`SELECT `+messageColumns+` FROM messages WHERE conversation_id = $1 ORDER BY created_at, id`,
-		conversationID)
+		`SELECT `+messageColumns+` FROM messages
+		 WHERE conversation_id = $2
+		   AND EXISTS (
+			SELECT 1 FROM conversations c
+			JOIN leads l ON l.id = c.lead_id
+			WHERE c.id = $2 AND l.client_id = $1
+		   )
+		 ORDER BY created_at, id`, clientID, conversationID)
 	if err != nil {
 		return nil, fmt.Errorf("list messages: %w", err)
 	}

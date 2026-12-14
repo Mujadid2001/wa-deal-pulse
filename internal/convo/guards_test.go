@@ -28,7 +28,7 @@ func TestHandleInboundEveryGuardBlocksSending(t *testing.T) {
 		{
 			name: "opted out conversation",
 			setup: func(t *testing.T, db *store.DB, _ *clock.FakeClock, f *fixture, _ *fakeLocker, _ *fakeLimiter) {
-				if err := store.SetOptedOut(context.Background(), db.Pool, f.conversation.ID); err != nil {
+				if err := store.SetOptedOut(context.Background(), db.Pool, f.client.ID, f.conversation.ID); err != nil {
 					t.Fatalf("set opted out: %v", err)
 				}
 			},
@@ -46,7 +46,7 @@ func TestHandleInboundEveryGuardBlocksSending(t *testing.T) {
 			setup: func(t *testing.T, db *store.DB, _ *clock.FakeClock, f *fixture, _ *fakeLocker, _ *fakeLimiter) {
 				waID := "wamid-out-before"
 				createdAt := f.message.CreatedAt.Add(500 * time.Millisecond)
-				if _, _, err := store.InsertMessage(context.Background(), db.Pool, store.Message{
+				if _, _, err := store.InsertMessage(context.Background(), db.Pool, f.client.ID, store.Message{
 					ConversationID: f.conversation.ID,
 					Direction:      "out",
 					SenderType:     "ai",
@@ -62,7 +62,7 @@ func TestHandleInboundEveryGuardBlocksSending(t *testing.T) {
 		{
 			name: "newer inbound exists",
 			setup: func(t *testing.T, db *store.DB, clk *clock.FakeClock, f *fixture, _ *fakeLocker, _ *fakeLimiter) {
-				addInbound(t, db, clk, f.conversation.ID, "wamid-newer", "text", "newer message")
+				addInbound(t, db, clk, f.client.ID, f.conversation.ID, "wamid-newer", "text", "newer message")
 			},
 		},
 		{
@@ -138,7 +138,7 @@ func TestHandleInboundLockerFlipBeforeSendBlocksMessage(t *testing.T) {
 	if len(sender.Sent()) != 0 {
 		t.Fatalf("sent = %d, want 0", len(sender.Sent()))
 	}
-	messages, err := store.ListMessages(context.Background(), db.Pool, f.conversation.ID)
+	messages, err := store.ListMessages(context.Background(), db.Pool, f.client.ID, f.conversation.ID)
 	if err != nil {
 		t.Fatalf("list messages: %v", err)
 	}
@@ -217,7 +217,7 @@ func TestHandleInboundOptOutWinsOverTakeoverLock(t *testing.T) {
 	if got := loadFixtureLead(t, db, f); got.Status != store.LeadOptedOut {
 		t.Fatalf("lead status = %q, want opted_out", got.Status)
 	}
-	conversation, err := store.GetConversation(context.Background(), db.Pool, f.conversation.ID)
+	conversation, err := store.GetConversation(context.Background(), db.Pool, f.client.ID, f.conversation.ID)
 	if err != nil {
 		t.Fatalf("load conversation: %v", err)
 	}

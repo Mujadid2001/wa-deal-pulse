@@ -149,7 +149,7 @@ func TestPostInboundStoresAndEnqueues(t *testing.T) {
 		t.Fatalf("lead name = %v, want Alice", lead.Name)
 	}
 
-	conversation, err := store.GetOrCreateConversation(ctx, env.db.Pool, lead.ID)
+	conversation, err := store.GetOrCreateConversation(ctx, env.db.Pool, env.client.ID, lead.ID)
 	if err != nil {
 		t.Fatalf("get conversation: %v", err)
 	}
@@ -157,7 +157,7 @@ func TestPostInboundStoresAndEnqueues(t *testing.T) {
 		t.Fatal("last inbound not set")
 	}
 
-	messages, err := store.ListMessages(ctx, env.db.Pool, conversation.ID)
+	messages, err := store.ListMessages(ctx, env.db.Pool, env.client.ID, conversation.ID)
 	if err != nil {
 		t.Fatalf("list messages: %v", err)
 	}
@@ -298,12 +298,12 @@ func TestPostStatusUpdatesMessage(t *testing.T) {
 	if err != nil {
 		t.Fatalf("upsert lead: %v", err)
 	}
-	conversation, err := store.GetOrCreateConversation(ctx, env.db.Pool, lead.ID)
+	conversation, err := store.GetOrCreateConversation(ctx, env.db.Pool, env.client.ID, lead.ID)
 	if err != nil {
 		t.Fatalf("conversation: %v", err)
 	}
 	waID := "wamid.HBgLMTU1NTAwMDExMTEVAgASGBQzQkQ0NkQ1RkQxQjM4RjY5QTESEA=="
-	if _, _, err := store.InsertMessage(ctx, env.db.Pool, store.Message{
+	if _, _, err := store.InsertMessage(ctx, env.db.Pool, env.client.ID, store.Message{
 		ConversationID: conversation.ID,
 		Direction:      "out",
 		SenderType:     "ai",
@@ -318,7 +318,7 @@ func TestPostStatusUpdatesMessage(t *testing.T) {
 		t.Fatalf("status = %d, want %d", rec.Code, http.StatusOK)
 	}
 
-	messages, err := store.ListMessages(ctx, env.db.Pool, conversation.ID)
+	messages, err := store.ListMessages(ctx, env.db.Pool, env.client.ID, conversation.ID)
 	if err != nil {
 		t.Fatalf("list messages: %v", err)
 	}
@@ -340,11 +340,11 @@ func TestPostUsesClockForMissingTimestamp(t *testing.T) {
 	if err != nil {
 		t.Fatalf("get lead: %v", err)
 	}
-	conversation, err := store.GetOrCreateConversation(context.Background(), env.db.Pool, lead.ID)
+	conversation, err := store.GetOrCreateConversation(context.Background(), env.db.Pool, env.client.ID, lead.ID)
 	if err != nil {
 		t.Fatalf("conversation: %v", err)
 	}
-	messages, err := store.ListMessages(context.Background(), env.db.Pool, conversation.ID)
+	messages, err := store.ListMessages(context.Background(), env.db.Pool, env.client.ID, conversation.ID)
 	if err != nil {
 		t.Fatalf("list messages: %v", err)
 	}

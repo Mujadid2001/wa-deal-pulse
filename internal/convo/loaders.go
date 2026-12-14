@@ -13,13 +13,16 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-func (h *Handler) loadMessage(ctx context.Context, conversationID, messageID uuid.UUID) (*store.Message, error) {
+func (h *Handler) loadMessage(ctx context.Context, clientID, conversationID, messageID uuid.UUID) (*store.Message, error) {
 	var message store.Message
 	err := h.DB.Pool.QueryRow(ctx,
-		`SELECT id, conversation_id, direction, sender_type, msg_type, body,
-			wa_message_id, delivery_status, created_at
-		 FROM messages WHERE id = $1 AND conversation_id = $2`,
-		messageID, conversationID,
+		`SELECT m.id, m.conversation_id, m.direction, m.sender_type, m.msg_type, m.body,
+			m.wa_message_id, m.delivery_status, m.created_at
+		 FROM messages m
+		 JOIN conversations c ON c.id = m.conversation_id
+		 JOIN leads l ON l.id = c.lead_id
+		 WHERE m.id = $2 AND m.conversation_id = $3 AND l.client_id = $1`,
+		clientID, messageID, conversationID,
 	).Scan(
 		&message.ID,
 		&message.ConversationID,
@@ -40,12 +43,12 @@ func (h *Handler) loadMessage(ctx context.Context, conversationID, messageID uui
 	return &message, nil
 }
 
-func (h *Handler) loadLead(ctx context.Context, leadID uuid.UUID) (*store.Lead, error) {
+func (h *Handler) loadLead(ctx context.Context, clientID, leadID uuid.UUID) (*store.Lead, error) {
 	var lead store.Lead
 	err := h.DB.Pool.QueryRow(ctx,
 		`SELECT id, client_id, number_id, phone, name, service_needed, budget,
 			urgency, status, score, sheet_row, last_inbound_at, updated_at, created_at
-		 FROM leads WHERE id = $1`, leadID,
+		 FROM leads WHERE id = $2 AND client_id = $1`, clientID, leadID,
 	).Scan(
 		&lead.ID,
 		&lead.ClientID,
@@ -78,7 +81,7 @@ func (h *Handler) buildLLMRequest(
 	lead *store.Lead,
 	conversation *store.Conversation,
 ) (llm.Request, error) {
-	messages, err := store.ListRecentMessages(ctx, h.DB.Pool, conversation.ID, 12)
+	messages, err := store.ListRecentMessages(ctx, h.DB.Pool, client.ID, conversation.ID, 12)
 	if err != nil {
 		return llm.Request{}, fmt.Errorf("load recent messages: %w", err)
 	}

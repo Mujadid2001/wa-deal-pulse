@@ -72,10 +72,10 @@ func TestInsertSyncLog(t *testing.T) {
 	number := createTestNumber(t, db, client.ID, "pn-sync-1")
 	lead := createTestLead(t, db, client.ID, number.ID, "+9000001")
 
-	if err := InsertSyncLog(ctx, db.Pool, lead.ID, "sheets", "failed", 2, "boom"); err != nil {
+	if err := InsertSyncLog(ctx, db.Pool, lead.ClientID, lead.ID, "sheets", "failed", 2, "boom"); err != nil {
 		t.Fatalf("insert sync log: %v", err)
 	}
-	if err := InsertSyncLog(ctx, db.Pool, lead.ID, "crm", "ok", 0, ""); err != nil {
+	if err := InsertSyncLog(ctx, db.Pool, lead.ClientID, lead.ID, "crm", "ok", 0, ""); err != nil {
 		t.Fatalf("insert sync log with defaults: %v", err)
 	}
 

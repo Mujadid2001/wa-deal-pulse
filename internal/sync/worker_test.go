@@ -15,7 +15,7 @@ func TestWorkerSyncsSheetsAndStoresRow(t *testing.T) {
 	f := newFixture(t, db, ptr("sheet-123"), nil, nil)
 	dir := t.TempDir()
 	worker := &Worker{DB: db, Sheets: &FakeSheets{Dir: dir}, CRM: &CRM{}}
-	job := jobs.SyncLead{LeadID: f.lead.ID}
+	job := jobs.SyncLead{ClientID: f.client.ID, LeadID: f.lead.ID}
 	ctx := context.Background()
 
 	if err := worker.Run(ctx, job, jobs.Meta{Attempt: 1, MaxAttempts: 3}); err != nil {
@@ -64,7 +64,7 @@ func TestWorkerLogsFailureOnlyOnLastAttempt(t *testing.T) {
 
 	f := newFixture(t, db, nil, ptr(server.URL), ptr("secret"))
 	worker := &Worker{DB: db, CRM: &CRM{Client: server.Client()}}
-	job := jobs.SyncLead{LeadID: f.lead.ID}
+	job := jobs.SyncLead{ClientID: f.client.ID, LeadID: f.lead.ID}
 	ctx := context.Background()
 
 	if err := worker.Run(ctx, job, jobs.Meta{Attempt: 1, MaxAttempts: 3}); err == nil {
@@ -110,7 +110,7 @@ func TestWorkerLogsSuccess(t *testing.T) {
 	f := newFixture(t, db, nil, ptr(server.URL), ptr("secret"))
 	worker := &Worker{DB: db, CRM: &CRM{Client: server.Client()}}
 
-	if err := worker.Run(context.Background(), jobs.SyncLead{LeadID: f.lead.ID},
+	if err := worker.Run(context.Background(), jobs.SyncLead{ClientID: f.client.ID, LeadID: f.lead.ID},
 		jobs.Meta{Attempt: 1, MaxAttempts: 3}); err != nil {
 		t.Fatalf("run: %v", err)
 	}
@@ -131,7 +131,7 @@ func TestWorkerUnconfiguredIsNoOp(t *testing.T) {
 	f := newFixture(t, db, nil, nil, nil)
 	worker := &Worker{DB: db}
 
-	if err := worker.Run(context.Background(), jobs.SyncLead{LeadID: f.lead.ID},
+	if err := worker.Run(context.Background(), jobs.SyncLead{ClientID: f.client.ID, LeadID: f.lead.ID},
 		jobs.Meta{Attempt: 1, MaxAttempts: 3}); err != nil {
 		t.Fatalf("run: %v", err)
 	}

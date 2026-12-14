@@ -182,7 +182,7 @@ func (h *Handler) processInbound(ctx context.Context, tx pgx.Tx, number *store.N
 		return fmt.Errorf("upsert lead: %w", err)
 	}
 
-	conversation, err := store.GetOrCreateConversation(ctx, tx, lead.ID)
+	conversation, err := store.GetOrCreateConversation(ctx, tx, number.ClientID, lead.ID)
 	if err != nil {
 		return fmt.Errorf("get or create conversation: %w", err)
 	}
@@ -194,7 +194,7 @@ func (h *Handler) processInbound(ctx context.Context, tx pgx.Tx, number *store.N
 	}
 
 	at := h.eventTime(event.Timestamp)
-	messageID, inserted, err := store.InsertMessage(ctx, tx, store.Message{
+	messageID, inserted, err := store.InsertMessage(ctx, tx, number.ClientID, store.Message{
 		ConversationID: conversation.ID,
 		Direction:      "in",
 		SenderType:     "lead",
@@ -210,10 +210,11 @@ func (h *Handler) processInbound(ctx context.Context, tx pgx.Tx, number *store.N
 		return nil
 	}
 
-	if err := store.UpdateConversationInbound(ctx, tx, conversation.ID, at); err != nil {
+	if err := store.UpdateConversationInbound(ctx, tx, number.ClientID, conversation.ID, at); err != nil {
 		return fmt.Errorf("update conversation inbound: %w", err)
 	}
 	if err := h.Enqueuer.EnqueueTx(ctx, tx, jobs.HandleInbound{
+		ClientID:       number.ClientID,
 		ConversationID: conversation.ID,
 		MessageID:      messageID,
 	}); err != nil {

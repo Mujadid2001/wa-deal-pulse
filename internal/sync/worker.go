@@ -32,7 +32,7 @@ func (w *Worker) Run(ctx context.Context, job jobs.SyncLead, meta jobs.Meta) err
 		return fmt.Errorf("sync: worker database is not configured")
 	}
 
-	lead, err := store.GetLeadByID(ctx, w.DB.Pool, job.LeadID)
+	lead, err := store.GetLead(ctx, w.DB.Pool, job.ClientID, job.LeadID)
 	if errors.Is(err, store.ErrNotFound) {
 		return nil
 	}
@@ -122,7 +122,7 @@ func (w *Worker) logFailures(
 			continue
 		}
 		if err := store.InsertSyncLog(
-			ctx, w.DB.Pool, lead.ID, outcome.target, "failed", attempts, outcome.err.Error(),
+			ctx, w.DB.Pool, lead.ClientID, lead.ID, outcome.target, "failed", attempts, outcome.err.Error(),
 		); err != nil {
 			logErrs = append(logErrs, err)
 		}
@@ -137,7 +137,7 @@ func (w *Worker) logSuccesses(ctx context.Context, lead *store.Lead, outcomes []
 			continue
 		}
 		if err := store.InsertSyncLog(
-			ctx, w.DB.Pool, lead.ID, outcome.target, "ok", 1, "",
+			ctx, w.DB.Pool, lead.ClientID, lead.ID, outcome.target, "ok", 1, "",
 		); err != nil {
 			logErrs = append(logErrs, err)
 		}

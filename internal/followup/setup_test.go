@@ -33,7 +33,7 @@ type fakeLocker struct {
 	calls   int
 }
 
-func (l *fakeLocker) IsLocked(context.Context, uuid.UUID) (bool, error) {
+func (l *fakeLocker) IsLocked(context.Context, uuid.UUID, uuid.UUID) (bool, error) {
 	index := l.calls
 	l.calls++
 	if index < len(l.errs) && l.errs[index] != nil {
@@ -152,10 +152,10 @@ func newFixture(t *testing.T, db *store.DB, keyring *crypto.Keyring) fixture {
 		t.Fatalf("load timezone: %v", err)
 	}
 	anchor := time.Date(2026, 12, 14, 10, 0, 0, 0, loc)
-	if err := store.UpdateConversationInbound(ctx, db.Pool, mustConversation(t, db, lead.ID).ID, anchor); err != nil {
+	if err := store.UpdateConversationInbound(ctx, db.Pool, client.ID, mustConversation(t, db, client.ID, lead.ID).ID, anchor); err != nil {
 		t.Fatalf("set conversation inbound: %v", err)
 	}
-	conversation, err := store.GetOrCreateConversation(ctx, db.Pool, lead.ID)
+	conversation, err := store.GetOrCreateConversation(ctx, db.Pool, client.ID, lead.ID)
 	if err != nil {
 		t.Fatalf("load conversation: %v", err)
 	}
@@ -173,9 +173,9 @@ func newFixture(t *testing.T, db *store.DB, keyring *crypto.Keyring) fixture {
 	}
 }
 
-func mustConversation(t *testing.T, db *store.DB, leadID uuid.UUID) store.Conversation {
+func mustConversation(t *testing.T, db *store.DB, clientID, leadID uuid.UUID) store.Conversation {
 	t.Helper()
-	conversation, err := store.GetOrCreateConversation(context.Background(), db.Pool, leadID)
+	conversation, err := store.GetOrCreateConversation(context.Background(), db.Pool, clientID, leadID)
 	if err != nil {
 		t.Fatalf("get or create conversation: %v", err)
 	}
@@ -185,7 +185,7 @@ func mustConversation(t *testing.T, db *store.DB, leadID uuid.UUID) store.Conver
 func insertRow(t *testing.T, db *store.DB, f fixture, kind string, anchor, at time.Time) *store.FollowUp {
 	t.Helper()
 	row := &store.FollowUp{LeadID: f.lead.ID, Kind: kind, Anchor: anchor, ScheduledAt: at}
-	if err := store.InsertFollowUp(context.Background(), db.Pool, row); err != nil {
+	if err := store.InsertFollowUp(context.Background(), db.Pool, f.client.ID, row); err != nil {
 		t.Fatalf("insert follow-up: %v", err)
 	}
 	return row
@@ -193,7 +193,7 @@ func insertRow(t *testing.T, db *store.DB, f fixture, kind string, anchor, at ti
 
 func loadRow(t *testing.T, db *store.DB, f fixture, kind string, anchor time.Time) *store.FollowUp {
 	t.Helper()
-	row, err := store.GetFollowUpByLeadKindAnchor(context.Background(), db.Pool, f.lead.ID, kind, anchor)
+	row, err := store.GetFollowUpByLeadKindAnchor(context.Background(), db.Pool, f.client.ID, f.lead.ID, kind, anchor)
 	if err != nil {
 		t.Fatalf("load follow-up: %v", err)
 	}

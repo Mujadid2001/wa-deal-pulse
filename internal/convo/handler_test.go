@@ -46,9 +46,9 @@ func TestHandleInboundThreeTurnsReachesQualified(t *testing.T) {
 		t.Fatalf("turn 1 status = %q, want qualifying", lead.Status)
 	}
 
-	second := addInbound(t, db, clk, f.conversation.ID, "wamid-in-2", "text", "I need a website")
+	second := addInbound(t, db, clk, f.client.ID, f.conversation.ID, "wamid-in-2", "text", "I need a website")
 	if err := handler.HandleInbound(ctx, jobs.HandleInbound{
-		ConversationID: f.conversation.ID, MessageID: second.ID,
+		ClientID: f.client.ID, ConversationID: f.conversation.ID, MessageID: second.ID,
 	}, jobs.Meta{}); err != nil {
 		t.Fatalf("turn 2: %v", err)
 	}
@@ -60,9 +60,9 @@ func TestHandleInboundThreeTurnsReachesQualified(t *testing.T) {
 		t.Fatalf("turn 2 status = %q, want qualifying", lead.Status)
 	}
 
-	third := addInbound(t, db, clk, f.conversation.ID, "wamid-in-3", "text", "Budget 500 and it is urgent")
+	third := addInbound(t, db, clk, f.client.ID, f.conversation.ID, "wamid-in-3", "text", "Budget 500 and it is urgent")
 	if err := handler.HandleInbound(ctx, jobs.HandleInbound{
-		ConversationID: f.conversation.ID, MessageID: third.ID,
+		ClientID: f.client.ID, ConversationID: f.conversation.ID, MessageID: third.ID,
 	}, jobs.Meta{}); err != nil {
 		t.Fatalf("turn 3: %v", err)
 	}
@@ -131,7 +131,7 @@ func TestHandleInboundOptOut(t *testing.T) {
 		Anchor:      time.Now(),
 		ScheduledAt: time.Now().Add(time.Hour),
 	}
-	if err := store.InsertFollowUp(context.Background(), db.Pool, followUp); err != nil {
+	if err := store.InsertFollowUp(context.Background(), db.Pool, f.client.ID, followUp); err != nil {
 		t.Fatalf("insert follow up: %v", err)
 	}
 
@@ -153,14 +153,14 @@ func TestHandleInboundOptOut(t *testing.T) {
 	if lead.Status != store.LeadOptedOut {
 		t.Fatalf("status = %q, want opted_out", lead.Status)
 	}
-	conversation, err := store.GetConversation(context.Background(), db.Pool, f.conversation.ID)
+	conversation, err := store.GetConversation(context.Background(), db.Pool, f.client.ID, f.conversation.ID)
 	if err != nil {
 		t.Fatalf("load conversation: %v", err)
 	}
 	if !conversation.OptedOut {
 		t.Fatal("conversation is not opted out")
 	}
-	pending, err := store.ListPendingFollowUps(context.Background(), db.Pool, f.lead.ID)
+	pending, err := store.ListPendingFollowUps(context.Background(), db.Pool, f.client.ID, f.lead.ID)
 	if err != nil {
 		t.Fatalf("list pending follow ups: %v", err)
 	}
@@ -249,7 +249,7 @@ func TestHandleInboundDuplicateMediaJobAcknowledgesOnce(t *testing.T) {
 	if len(sender.Sent()) != 1 {
 		t.Fatalf("sent = %d, want 1", len(sender.Sent()))
 	}
-	messages, err := store.ListMessages(ctx, db.Pool, f.conversation.ID)
+	messages, err := store.ListMessages(ctx, db.Pool, f.client.ID, f.conversation.ID)
 	if err != nil {
 		t.Fatalf("list messages: %v", err)
 	}
@@ -261,5 +261,29 @@ func TestHandleInboundDuplicateMediaJobAcknowledgesOnce(t *testing.T) {
 	}
 	if outbound != 1 {
 		t.Fatalf("outbound messages = %d, want 1", outbound)
+	}
+}
+
+func TestHandleInboundRejectsWrongClientJob(t *testing.T) {
+	db := newTestDB(t)
+	keyring := testKeyring(t)
+	clk := clock.NewFakeClock(time.Date(2026, 12, 13, 10, 0, 0, 0, time.UTC))
+	f := newFixture(t, db, keyring, clk, "text", "Hello")
+
+	other := &store.Client{Name: "Other"}
+	if err := store.CreateClient(context.Background(), db.Pool, other); err != nil {
+		t.Fatalf("create other client: %v", err)
+	}
+	sender := newFakeSender(t)
+	handler := newHandler(db, keyring, sender, &scriptedProvider{},
+		&fakeLocker{}, &fakeLimiter{}, &jobs.FakeEnqueuer{}, &fakeFollowUps{}, clk)
+	job := fakeJob(f)
+	job.ClientID = other.ID
+
+	if err := handler.HandleInbound(context.Background(), job, jobs.Meta{}); err == nil {
+		t.Fatal("expected wrong-client job to fail")
+	}
+	if len(sender.Sent()) != 0 {
+		t.Fatalf("sent = %d, want 0", len(sender.Sent()))
 	}
 }

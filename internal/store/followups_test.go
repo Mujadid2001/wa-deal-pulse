@@ -25,10 +25,10 @@ func TestInsertAndListPendingFollowUps(t *testing.T) {
 
 	first := &FollowUp{LeadID: lead.ID, Kind: "first", Anchor: anchor, ScheduledAt: anchor.Add(22 * time.Hour)}
 	second := &FollowUp{LeadID: lead.ID, Kind: "final", Anchor: anchor, ScheduledAt: anchor.Add(72 * time.Hour)}
-	if err := InsertFollowUp(ctx, db.Pool, first); err != nil {
+	if err := InsertFollowUp(ctx, db.Pool, lead.ClientID, first); err != nil {
 		t.Fatalf("insert first follow up: %v", err)
 	}
-	if err := InsertFollowUp(ctx, db.Pool, second); err != nil {
+	if err := InsertFollowUp(ctx, db.Pool, lead.ClientID, second); err != nil {
 		t.Fatalf("insert final follow up: %v", err)
 	}
 	if first.ID == uuid.Nil || second.ID == uuid.Nil {
@@ -38,7 +38,7 @@ func TestInsertAndListPendingFollowUps(t *testing.T) {
 		t.Errorf("status = %q, want scheduled", first.Status)
 	}
 
-	pending, err := ListPendingFollowUps(ctx, db.Pool, lead.ID)
+	pending, err := ListPendingFollowUps(ctx, db.Pool, lead.ClientID, lead.ID)
 	if err != nil {
 		t.Fatalf("list pending follow ups: %v", err)
 	}
@@ -54,15 +54,15 @@ func TestMarkFollowUpSentAndCount(t *testing.T) {
 	anchor := time.Now().UTC().Truncate(time.Microsecond)
 
 	f := &FollowUp{LeadID: lead.ID, Kind: "first", Anchor: anchor, ScheduledAt: anchor.Add(22 * time.Hour)}
-	if err := InsertFollowUp(ctx, db.Pool, f); err != nil {
+	if err := InsertFollowUp(ctx, db.Pool, lead.ClientID, f); err != nil {
 		t.Fatalf("insert follow up: %v", err)
 	}
 
-	if err := MarkFollowUpSent(ctx, db.Pool, f.ID); err != nil {
+	if err := MarkFollowUpSent(ctx, db.Pool, lead.ClientID, f.ID); err != nil {
 		t.Fatalf("mark follow up sent: %v", err)
 	}
 
-	got, err := GetFollowUpByLeadKindAnchor(ctx, db.Pool, lead.ID, "first", anchor)
+	got, err := GetFollowUpByLeadKindAnchor(ctx, db.Pool, lead.ClientID, lead.ID, "first", anchor)
 	if err != nil {
 		t.Fatalf("get follow up: %v", err)
 	}
@@ -73,7 +73,7 @@ func TestMarkFollowUpSentAndCount(t *testing.T) {
 		t.Error("sent_at = nil, want a timestamp")
 	}
 
-	count, err := CountSentFollowUps(ctx, db.Pool, lead.ID)
+	count, err := CountSentFollowUps(ctx, db.Pool, lead.ClientID, lead.ID)
 	if err != nil {
 		t.Fatalf("count sent follow ups: %v", err)
 	}
@@ -81,7 +81,7 @@ func TestMarkFollowUpSentAndCount(t *testing.T) {
 		t.Errorf("count = %d, want 1", count)
 	}
 
-	pending, err := ListPendingFollowUps(ctx, db.Pool, lead.ID)
+	pending, err := ListPendingFollowUps(ctx, db.Pool, lead.ClientID, lead.ID)
 	if err != nil {
 		t.Fatalf("list pending follow ups: %v", err)
 	}
@@ -89,7 +89,7 @@ func TestMarkFollowUpSentAndCount(t *testing.T) {
 		t.Errorf("len(pending) = %d, want 0", len(pending))
 	}
 
-	if err := MarkFollowUpSent(ctx, db.Pool, uuid.New()); !errors.Is(err, ErrNotFound) {
+	if err := MarkFollowUpSent(ctx, db.Pool, lead.ClientID, uuid.New()); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("error = %v, want ErrNotFound", err)
 	}
 }
@@ -101,15 +101,15 @@ func TestSkipFollowUp(t *testing.T) {
 	anchor := time.Now().UTC().Truncate(time.Microsecond)
 
 	f := &FollowUp{LeadID: lead.ID, Kind: "first", Anchor: anchor, ScheduledAt: anchor.Add(22 * time.Hour)}
-	if err := InsertFollowUp(ctx, db.Pool, f); err != nil {
+	if err := InsertFollowUp(ctx, db.Pool, lead.ClientID, f); err != nil {
 		t.Fatalf("insert follow up: %v", err)
 	}
 
-	if err := SkipFollowUp(ctx, db.Pool, f.ID, "lead replied"); err != nil {
+	if err := SkipFollowUp(ctx, db.Pool, lead.ClientID, f.ID, "lead replied"); err != nil {
 		t.Fatalf("skip follow up: %v", err)
 	}
 
-	got, err := GetFollowUpByLeadKindAnchor(ctx, db.Pool, lead.ID, "first", anchor)
+	got, err := GetFollowUpByLeadKindAnchor(ctx, db.Pool, lead.ClientID, lead.ID, "first", anchor)
 	if err != nil {
 		t.Fatalf("get follow up: %v", err)
 	}
@@ -120,7 +120,7 @@ func TestSkipFollowUp(t *testing.T) {
 		t.Errorf("skip_reason = %v, want lead replied", got.SkipReason)
 	}
 
-	if err := SkipFollowUp(ctx, db.Pool, uuid.New(), "missing"); !errors.Is(err, ErrNotFound) {
+	if err := SkipFollowUp(ctx, db.Pool, lead.ClientID, uuid.New(), "missing"); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("error = %v, want ErrNotFound", err)
 	}
 }
@@ -134,16 +134,16 @@ func TestSkipPendingFollowUps(t *testing.T) {
 	first := &FollowUp{LeadID: lead.ID, Kind: "first", Anchor: anchor, ScheduledAt: anchor.Add(22 * time.Hour)}
 	final := &FollowUp{LeadID: lead.ID, Kind: "final", Anchor: anchor, ScheduledAt: anchor.Add(72 * time.Hour)}
 	for _, f := range []*FollowUp{first, final} {
-		if err := InsertFollowUp(ctx, db.Pool, f); err != nil {
+		if err := InsertFollowUp(ctx, db.Pool, lead.ClientID, f); err != nil {
 			t.Fatalf("insert follow up: %v", err)
 		}
 	}
 
-	if err := SkipPendingFollowUps(ctx, db.Pool, lead.ID, "opted out"); err != nil {
+	if err := SkipPendingFollowUps(ctx, db.Pool, lead.ClientID, lead.ID, "opted out"); err != nil {
 		t.Fatalf("skip pending follow ups: %v", err)
 	}
 
-	pending, err := ListPendingFollowUps(ctx, db.Pool, lead.ID)
+	pending, err := ListPendingFollowUps(ctx, db.Pool, lead.ClientID, lead.ID)
 	if err != nil {
 		t.Fatalf("list pending follow ups: %v", err)
 	}
@@ -152,7 +152,7 @@ func TestSkipPendingFollowUps(t *testing.T) {
 	}
 
 	for _, kind := range []string{"first", "final"} {
-		got, err := GetFollowUpByLeadKindAnchor(ctx, db.Pool, lead.ID, kind, anchor)
+		got, err := GetFollowUpByLeadKindAnchor(ctx, db.Pool, lead.ClientID, lead.ID, kind, anchor)
 		if err != nil {
 			t.Fatalf("get %s follow up: %v", kind, err)
 		}
@@ -166,7 +166,7 @@ func TestGetFollowUpByLeadKindAnchorNotFound(t *testing.T) {
 	db := newTestDB(t)
 	lead := newFollowUpTestLead(t, db)
 
-	_, err := GetFollowUpByLeadKindAnchor(context.Background(), db.Pool, lead.ID, "first", time.Now().UTC())
+	_, err := GetFollowUpByLeadKindAnchor(context.Background(), db.Pool, lead.ClientID, lead.ID, "first", time.Now().UTC())
 	if !errors.Is(err, ErrNotFound) {
 		t.Fatalf("error = %v, want ErrNotFound", err)
 	}

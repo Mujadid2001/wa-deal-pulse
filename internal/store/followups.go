@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -25,17 +26,21 @@ func scanFollowUp(row pgx.Row, f *FollowUp) error {
 	)
 }
 
-func InsertFollowUp(ctx context.Context, q Querier, f *FollowUp) error {
+func InsertFollowUp(ctx context.Context, q Querier, clientID uuid.UUID, f *FollowUp) error {
 	if f.Status == "" {
 		f.Status = "scheduled"
 	}
 
 	err := q.QueryRow(ctx,
 		`INSERT INTO follow_ups (lead_id, kind, anchor, scheduled_at, status, skip_reason, sent_at)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7)
+		 SELECT id, $3, $4, $5, $6, $7, $8
+		 FROM leads WHERE id = $2 AND client_id = $1
 		 RETURNING id, created_at`,
-		f.LeadID, f.Kind, f.Anchor, f.ScheduledAt, f.Status, f.SkipReason, f.SentAt,
+		clientID, f.LeadID, f.Kind, f.Anchor, f.ScheduledAt, f.Status, f.SkipReason, f.SentAt,
 	).Scan(&f.ID, &f.CreatedAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrNotFound
+	}
 	if err != nil {
 		return fmt.Errorf("insert follow up: %w", err)
 	}
@@ -43,16 +48,25 @@ func InsertFollowUp(ctx context.Context, q Querier, f *FollowUp) error {
 	return nil
 }
 
-func ListPendingFollowUps(ctx context.Context, q Querier, leadID uuid.UUID) ([]FollowUp, error) {
+func ListPendingFollowUps(ctx context.Context, q Querier, clientID, leadID uuid.UUID) ([]FollowUp, error) {
 	return listFollowUps(ctx, q,
 		`SELECT `+followUpColumns+` FROM follow_ups
-		 WHERE lead_id = $1 AND status = 'scheduled'
-		 ORDER BY scheduled_at, id`, leadID)
+		 WHERE lead_id = $2 AND status = 'scheduled'
+		   AND EXISTS (
+			SELECT 1 FROM leads l
+			WHERE l.id = follow_ups.lead_id AND l.client_id = $1
+		   )
+		 ORDER BY scheduled_at, id`, clientID, leadID)
 }
 
-func MarkFollowUpSent(ctx context.Context, q Querier, id uuid.UUID) error {
+func MarkFollowUpSent(ctx context.Context, q Querier, clientID, id uuid.UUID) error {
 	tag, err := q.Exec(ctx,
-		`UPDATE follow_ups SET status = 'sent', sent_at = now() WHERE id = $1`, id)
+		`UPDATE follow_ups SET status = 'sent', sent_at = now()
+		 WHERE id = $2
+		   AND EXISTS (
+			SELECT 1 FROM leads l
+			WHERE l.id = follow_ups.lead_id AND l.client_id = $1
+		   )`, clientID, id)
 	if err != nil {
 		return fmt.Errorf("mark follow up sent: %w", err)
 	}
@@ -62,9 +76,14 @@ func MarkFollowUpSent(ctx context.Context, q Querier, id uuid.UUID) error {
 	return nil
 }
 
-func SkipFollowUp(ctx context.Context, q Querier, id uuid.UUID, reason string) error {
+func SkipFollowUp(ctx context.Context, q Querier, clientID, id uuid.UUID, reason string) error {
 	tag, err := q.Exec(ctx,
-		`UPDATE follow_ups SET status = 'skipped', skip_reason = $2 WHERE id = $1`, id, reason)
+		`UPDATE follow_ups SET status = 'skipped', skip_reason = $3
+		 WHERE id = $2
+		   AND EXISTS (
+			SELECT 1 FROM leads l
+			WHERE l.id = follow_ups.lead_id AND l.client_id = $1
+		   )`, clientID, id, reason)
 	if err != nil {
 		return fmt.Errorf("skip follow up: %w", err)
 	}
@@ -74,40 +93,58 @@ func SkipFollowUp(ctx context.Context, q Querier, id uuid.UUID, reason string) e
 	return nil
 }
 
-func SkipPendingFollowUps(ctx context.Context, q Querier, leadID uuid.UUID, reason string) error {
+func SkipPendingFollowUps(ctx context.Context, q Querier, clientID, leadID uuid.UUID, reason string) error {
 	_, err := q.Exec(ctx,
-		`UPDATE follow_ups SET status = 'skipped', skip_reason = $2
-		 WHERE lead_id = $1 AND status = 'scheduled'`, leadID, reason)
+		`UPDATE follow_ups SET status = 'skipped', skip_reason = $3
+		 WHERE lead_id = $2 AND status = 'scheduled'
+		   AND EXISTS (
+			SELECT 1 FROM leads l
+			WHERE l.id = follow_ups.lead_id AND l.client_id = $1
+		   )`, clientID, leadID, reason)
 	if err != nil {
 		return fmt.Errorf("skip pending follow ups: %w", err)
 	}
 	return nil
 }
 
-func CountSentFollowUps(ctx context.Context, q Querier, leadID uuid.UUID) (int, error) {
+func CountSentFollowUps(ctx context.Context, q Querier, clientID, leadID uuid.UUID) (int, error) {
 	var count int
 	err := q.QueryRow(ctx,
-		`SELECT count(*) FROM follow_ups WHERE lead_id = $1 AND status = 'sent'`, leadID).Scan(&count)
+		`SELECT count(*) FROM follow_ups
+		 WHERE lead_id = $2 AND status = 'sent'
+		   AND EXISTS (
+			SELECT 1 FROM leads l
+			WHERE l.id = follow_ups.lead_id AND l.client_id = $1
+		   )`, clientID, leadID).Scan(&count)
 	if err != nil {
 		return 0, fmt.Errorf("count sent follow ups: %w", err)
 	}
 	return count, nil
 }
 
-func GetFollowUpByLeadKindAnchor(ctx context.Context, q Querier, leadID uuid.UUID, kind string, anchor time.Time) (*FollowUp, error) {
+func GetFollowUpByLeadKindAnchor(ctx context.Context, q Querier, clientID, leadID uuid.UUID, kind string, anchor time.Time) (*FollowUp, error) {
 	var f FollowUp
 	if err := scanFollowUp(q.QueryRow(ctx,
 		`SELECT `+followUpColumns+` FROM follow_ups
-		 WHERE lead_id = $1 AND kind = $2 AND anchor = $3
+		 WHERE lead_id = $2 AND kind = $3 AND anchor = $4
+		   AND EXISTS (
+			SELECT 1 FROM leads l
+			WHERE l.id = follow_ups.lead_id AND l.client_id = $1
+		   )
 		 ORDER BY created_at DESC, id DESC
-		 LIMIT 1`, leadID, kind, anchor), &f); err != nil {
+		 LIMIT 1`, clientID, leadID, kind, anchor), &f); err != nil {
 		return nil, mapNoRows(err)
 	}
 	return &f, nil
 }
 
-func listFollowUps(ctx context.Context, q Querier, sql string, leadID uuid.UUID) ([]FollowUp, error) {
-	rows, err := q.Query(ctx, sql, leadID)
+func listFollowUps(
+	ctx context.Context,
+	q Querier,
+	sql string,
+	clientID, leadID uuid.UUID,
+) ([]FollowUp, error) {
+	rows, err := q.Query(ctx, sql, clientID, leadID)
 	if err != nil {
 		return nil, fmt.Errorf("list follow ups: %w", err)
 	}

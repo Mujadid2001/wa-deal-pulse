@@ -19,18 +19,18 @@ func TestLockerLockIsLockedRelease(t *testing.T) {
 	locker := &Locker{DB: db, Redis: redisClient, Clock: clk, Logger: testLogger()}
 	ctx := context.Background()
 
-	if err := locker.Lock(ctx, f.conversation.ID, time.Hour, "rep"); err != nil {
+	if err := locker.Lock(ctx, f.client.ID, f.conversation.ID, time.Hour, "rep"); err != nil {
 		t.Fatalf("lock: %v", err)
 	}
 
-	locked, err := locker.IsLocked(ctx, f.conversation.ID)
+	locked, err := locker.IsLocked(ctx, f.client.ID, f.conversation.ID)
 	if err != nil {
 		t.Fatalf("is locked: %v", err)
 	}
 	if !locked {
 		t.Fatal("conversation is not locked")
 	}
-	if got := loadConversation(t, db, f.conversation.ID); got.TakeoverUntil == nil {
+	if got := loadConversation(t, db, f.client.ID, f.conversation.ID); got.TakeoverUntil == nil {
 		t.Fatal("postgres takeover_until is nil")
 	}
 	if value, err := redisClient.Get(ctx, lockKey(f.conversation.ID)).Result(); err != nil || value != "rep" {
@@ -40,17 +40,17 @@ func TestLockerLockIsLockedRelease(t *testing.T) {
 		t.Fatalf("redis ttl = %s, want positive", ttl)
 	}
 
-	if err := locker.Release(ctx, f.conversation.ID); err != nil {
+	if err := locker.Release(ctx, f.client.ID, f.conversation.ID); err != nil {
 		t.Fatalf("release: %v", err)
 	}
-	locked, err = locker.IsLocked(ctx, f.conversation.ID)
+	locked, err = locker.IsLocked(ctx, f.client.ID, f.conversation.ID)
 	if err != nil {
 		t.Fatalf("is locked after release: %v", err)
 	}
 	if locked {
 		t.Fatal("conversation is still locked")
 	}
-	if got := loadConversation(t, db, f.conversation.ID); got.TakeoverUntil != nil {
+	if got := loadConversation(t, db, f.client.ID, f.conversation.ID); got.TakeoverUntil != nil {
 		t.Fatalf("takeover_until = %v, want nil", got.TakeoverUntil)
 	}
 }
@@ -63,10 +63,10 @@ func TestLockerPostgresLocksWithoutRedis(t *testing.T) {
 	locker := &Locker{DB: db, Clock: clk, Logger: testLogger()}
 	ctx := context.Background()
 
-	if err := locker.Lock(ctx, f.conversation.ID, time.Hour, "rep"); err != nil {
+	if err := locker.Lock(ctx, f.client.ID, f.conversation.ID, time.Hour, "rep"); err != nil {
 		t.Fatalf("lock: %v", err)
 	}
-	locked, err := locker.IsLocked(ctx, f.conversation.ID)
+	locked, err := locker.IsLocked(ctx, f.client.ID, f.conversation.ID)
 	if err != nil {
 		t.Fatalf("is locked: %v", err)
 	}
@@ -74,10 +74,10 @@ func TestLockerPostgresLocksWithoutRedis(t *testing.T) {
 		t.Fatal("postgres lock was lost without redis")
 	}
 
-	if err := locker.Release(ctx, f.conversation.ID); err != nil {
+	if err := locker.Release(ctx, f.client.ID, f.conversation.ID); err != nil {
 		t.Fatalf("release: %v", err)
 	}
-	if got := loadConversation(t, db, f.conversation.ID); got.TakeoverUntil != nil {
+	if got := loadConversation(t, db, f.client.ID, f.conversation.ID); got.TakeoverUntil != nil {
 		t.Fatal("release did not clear postgres lock")
 	}
 }
@@ -90,7 +90,7 @@ func TestLockerUsesPostgresWhenRedisFails(t *testing.T) {
 	locker := &Locker{DB: db, Clock: clk, Logger: testLogger()}
 	ctx := context.Background()
 
-	if err := locker.Lock(ctx, f.conversation.ID, time.Hour, "rep"); err != nil {
+	if err := locker.Lock(ctx, f.client.ID, f.conversation.ID, time.Hour, "rep"); err != nil {
 		t.Fatalf("lock: %v", err)
 	}
 
@@ -103,7 +103,7 @@ func TestLockerUsesPostgresWhenRedisFails(t *testing.T) {
 	mr.Close()
 	locker.Redis = redisClient
 
-	locked, err := locker.IsLocked(ctx, f.conversation.ID)
+	locked, err := locker.IsLocked(ctx, f.client.ID, f.conversation.ID)
 	if err != nil {
 		t.Fatalf("is locked: %v", err)
 	}
@@ -111,10 +111,10 @@ func TestLockerUsesPostgresWhenRedisFails(t *testing.T) {
 		t.Fatal("postgres lock was lost when redis was down")
 	}
 
-	if err := store.SetTakeoverUntil(ctx, db.Pool, f.conversation.ID, nil); err != nil {
+	if err := store.SetTakeoverUntil(ctx, db.Pool, f.client.ID, f.conversation.ID, nil); err != nil {
 		t.Fatalf("clear takeover: %v", err)
 	}
-	locked, err = locker.IsLocked(ctx, f.conversation.ID)
+	locked, err = locker.IsLocked(ctx, f.client.ID, f.conversation.ID)
 	if err != nil {
 		t.Fatalf("is locked after clear: %v", err)
 	}

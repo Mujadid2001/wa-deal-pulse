@@ -14,6 +14,7 @@ type Job interface {
 }
 
 type HandleInbound struct {
+	ClientID       uuid.UUID
 	ConversationID uuid.UUID
 	MessageID      uuid.UUID
 }
@@ -38,6 +39,7 @@ type OwnerCommand struct {
 func (OwnerCommand) Kind() string { return "owner_command" }
 
 type FollowUp struct {
+	ClientID     uuid.UUID
 	LeadID       uuid.UUID
 	FollowUpKind string
 	Anchor       time.Time
@@ -49,7 +51,8 @@ func (FollowUp) Kind() string { return "follow_up" }
 func (f FollowUp) RunAt() time.Time { return f.ScheduledAt }
 
 type SyncLead struct {
-	LeadID uuid.UUID
+	ClientID uuid.UUID
+	LeadID   uuid.UUID
 }
 
 func (SyncLead) Kind() string { return "sync_lead" }

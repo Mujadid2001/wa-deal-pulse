@@ -51,16 +51,21 @@ func LatestAuditEvent(ctx context.Context, q Querier, clientID uuid.UUID, eventT
 	return &event, nil
 }
 
-func InsertSyncLog(ctx context.Context, q Querier, leadID uuid.UUID, target, status string, attempts int, errText string) error {
+func InsertSyncLog(ctx context.Context, q Querier, clientID, leadID uuid.UUID, target, status string, attempts int, errText string) error {
 	if attempts <= 0 {
 		attempts = 1
 	}
 
-	if _, err := q.Exec(ctx,
+	tag, err := q.Exec(ctx,
 		`INSERT INTO sync_logs (lead_id, target, status, attempts, error)
-		 VALUES ($1, $2, $3, $4, NULLIF($5, ''))`,
-		leadID, target, status, attempts, errText); err != nil {
+		 SELECT id, $3, $4, $5, NULLIF($6, '')
+		 FROM leads WHERE id = $2 AND client_id = $1`,
+		clientID, leadID, target, status, attempts, errText)
+	if err != nil {
 		return fmt.Errorf("insert sync log: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrNotFound
 	}
 	return nil
 }

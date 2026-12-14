@@ -61,7 +61,7 @@ func (w *Worker) recordSent(
 	}
 
 	return w.DB.WithTx(ctx, func(tx pgx.Tx) error {
-		if _, _, err := store.InsertMessage(ctx, tx, store.Message{
+		if _, _, err := store.InsertMessage(ctx, tx, state.lead.ClientID, store.Message{
 			ConversationID: state.conv.ID,
 			Direction:      "out",
 			SenderType:     "ai",
@@ -72,14 +72,17 @@ func (w *Worker) recordSent(
 		}); err != nil {
 			return fmt.Errorf("followup: insert outbound message: %w", err)
 		}
-		if err := store.MarkFollowUpSent(ctx, tx, state.row.ID); err != nil {
+		if err := store.MarkFollowUpSent(ctx, tx, state.lead.ClientID, state.row.ID); err != nil {
 			return fmt.Errorf("followup: mark sent: %w", err)
 		}
 		if err := store.SetLeadStatus(ctx, tx, state.lead.ClientID, state.lead.ID, status); err != nil {
 			return fmt.Errorf("followup: set lead status: %w", err)
 		}
 		if w.Enqueuer != nil {
-			if err := w.Enqueuer.EnqueueTx(ctx, tx, jobs.SyncLead{LeadID: state.lead.ID}); err != nil {
+			if err := w.Enqueuer.EnqueueTx(ctx, tx, jobs.SyncLead{
+				ClientID: state.lead.ClientID,
+				LeadID:   state.lead.ID,
+			}); err != nil {
 				return fmt.Errorf("followup: enqueue sync: %w", err)
 			}
 		}
@@ -99,7 +102,7 @@ func (w *Worker) composeText(ctx context.Context, state *workerState) (string, e
 	if err != nil {
 		return "", fmt.Errorf("followup: load knowledge base: %w", err)
 	}
-	messages, err := store.ListRecentMessages(ctx, w.DB.Pool, state.conv.ID, 12)
+	messages, err := store.ListRecentMessages(ctx, w.DB.Pool, state.lead.ClientID, state.conv.ID, 12)
 	if err != nil {
 		return "", fmt.Errorf("followup: load recent messages: %w", err)
 	}
@@ -140,7 +143,7 @@ func (w *Worker) recheckLock(ctx context.Context, state *workerState) (bool, err
 	if w.Locker == nil {
 		return false, nil
 	}
-	locked, err := w.Locker.IsLocked(ctx, state.conv.ID)
+	locked, err := w.Locker.IsLocked(ctx, state.lead.ClientID, state.conv.ID)
 	if err != nil {
 		return false, fmt.Errorf("followup: re-check takeover lock: %w", err)
 	}

@@ -80,7 +80,7 @@ func (c *Classifier) recordHuman(ctx context.Context, number *store.Number, job 
 	if err != nil {
 		return fmt.Errorf("find or create echo lead: %w", err)
 	}
-	conversation, err := store.GetOrCreateConversation(ctx, c.DB.Pool, lead.ID)
+	conversation, err := store.GetOrCreateConversation(ctx, c.DB.Pool, number.ClientID, lead.ID)
 	if err != nil {
 		return fmt.Errorf("get or create echo conversation: %w", err)
 	}
@@ -90,7 +90,7 @@ func (c *Classifier) recordHuman(ctx context.Context, number *store.Number, job 
 		at = c.now()
 	}
 	waMessageID := job.WAMessageID
-	_, inserted, err := store.InsertMessage(ctx, c.DB.Pool, store.Message{
+	_, inserted, err := store.InsertMessage(ctx, c.DB.Pool, number.ClientID, store.Message{
 		ConversationID: conversation.ID,
 		Direction:      "out",
 		SenderType:     "human",
@@ -105,7 +105,7 @@ func (c *Classifier) recordHuman(ctx context.Context, number *store.Number, job 
 	if !inserted {
 		return nil
 	}
-	if err := store.UpdateConversationOutbound(ctx, c.DB.Pool, conversation.ID, at); err != nil {
+	if err := store.UpdateConversationOutbound(ctx, c.DB.Pool, number.ClientID, conversation.ID, at); err != nil {
 		return fmt.Errorf("update echo conversation: %w", err)
 	}
 
@@ -113,7 +113,7 @@ func (c *Classifier) recordHuman(ctx context.Context, number *store.Number, job 
 }
 
 func (c *Classifier) ensureHumanTakeover(ctx context.Context, number *store.Number, conversationID uuid.UUID) error {
-	conversation, err := store.GetConversation(ctx, c.DB.Pool, conversationID)
+	conversation, err := store.GetConversation(ctx, c.DB.Pool, number.ClientID, conversationID)
 	if err != nil {
 		return fmt.Errorf("load echo conversation: %w", err)
 	}
@@ -128,7 +128,7 @@ func (c *Classifier) ensureHumanTakeover(ctx context.Context, number *store.Numb
 }
 
 func (c *Classifier) applyHumanTakeover(ctx context.Context, clientID uuid.UUID, lead *store.Lead, conversationID uuid.UUID) error {
-	if err := c.locker().Lock(ctx, conversationID, c.takeoverTTL(), echoReason); err != nil {
+	if err := c.locker().Lock(ctx, clientID, conversationID, c.takeoverTTL(), echoReason); err != nil {
 		return fmt.Errorf("lock echo conversation: %w", err)
 	}
 
@@ -139,7 +139,7 @@ func (c *Classifier) applyHumanTakeover(ctx context.Context, clientID uuid.UUID,
 		if err := store.SetLeadStatus(ctx, tx, clientID, lead.ID, store.LeadHumanActive); err != nil {
 			return fmt.Errorf("set lead human active: %w", err)
 		}
-		if err := store.SkipPendingFollowUps(ctx, tx, lead.ID, "human_takeover"); err != nil {
+		if err := store.SkipPendingFollowUps(ctx, tx, clientID, lead.ID, "human_takeover"); err != nil {
 			return fmt.Errorf("skip follow ups on takeover: %w", err)
 		}
 		return nil

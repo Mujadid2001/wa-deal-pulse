@@ -22,7 +22,7 @@ func TestHandleInboundRestoresExpiredTakeoverStatus(t *testing.T) {
 		t.Fatalf("set human active: %v", err)
 	}
 	expired := clk.Now().Add(-time.Hour)
-	if err := store.SetTakeoverUntil(ctx, db.Pool, f.conversation.ID, &expired); err != nil {
+	if err := store.SetTakeoverUntil(ctx, db.Pool, f.client.ID, f.conversation.ID, &expired); err != nil {
 		t.Fatalf("set expired takeover: %v", err)
 	}
 	if err := store.InsertAuditEvent(ctx, db.Pool, f.client.ID, "takeover_set",

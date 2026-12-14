@@ -95,10 +95,10 @@ func createTestLead(t *testing.T, db *DB, clientID, numberID uuid.UUID, phone st
 	return l
 }
 
-func createTestConversation(t *testing.T, db *DB, leadID uuid.UUID) Conversation {
+func createTestConversation(t *testing.T, db *DB, clientID, leadID uuid.UUID) Conversation {
 	t.Helper()
 
-	c, err := GetOrCreateConversation(context.Background(), db.Pool, leadID)
+	c, err := GetOrCreateConversation(context.Background(), db.Pool, clientID, leadID)
 	if err != nil {
 		t.Fatalf("create conversation: %v", err)
 	}

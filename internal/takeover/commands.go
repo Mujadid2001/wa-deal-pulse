@@ -53,7 +53,7 @@ func (c *Classifier) HandleOwnerCommand(ctx context.Context, job jobs.OwnerComma
 }
 
 func (c *Classifier) runCommand(ctx context.Context, command string, clientID uuid.UUID, lead *store.Lead) error {
-	conversation, err := store.GetOrCreateConversation(ctx, c.DB.Pool, lead.ID)
+	conversation, err := store.GetOrCreateConversation(ctx, c.DB.Pool, clientID, lead.ID)
 	if err != nil {
 		return fmt.Errorf("get or create command conversation: %w", err)
 	}
@@ -65,7 +65,7 @@ func (c *Classifier) runCommand(ctx context.Context, command string, clientID uu
 }
 
 func (c *Classifier) pause(ctx context.Context, clientID uuid.UUID, lead *store.Lead, conversationID uuid.UUID) error {
-	if err := c.locker().Lock(ctx, conversationID, c.takeoverTTL(), commandReason); err != nil {
+	if err := c.locker().Lock(ctx, clientID, conversationID, c.takeoverTTL(), commandReason); err != nil {
 		return fmt.Errorf("lock command conversation: %w", err)
 	}
 	if strings.EqualFold(strings.TrimSpace(lead.Status), store.LeadHumanActive) {
@@ -79,7 +79,7 @@ func (c *Classifier) pause(ctx context.Context, clientID uuid.UUID, lead *store.
 		if err := store.SetLeadStatus(ctx, tx, clientID, lead.ID, store.LeadHumanActive); err != nil {
 			return fmt.Errorf("set command lead human active: %w", err)
 		}
-		if err := store.SkipPendingFollowUps(ctx, tx, lead.ID, "human_takeover"); err != nil {
+		if err := store.SkipPendingFollowUps(ctx, tx, clientID, lead.ID, "human_takeover"); err != nil {
 			return fmt.Errorf("skip command follow ups: %w", err)
 		}
 		return nil
@@ -87,7 +87,7 @@ func (c *Classifier) pause(ctx context.Context, clientID uuid.UUID, lead *store.
 }
 
 func (c *Classifier) resume(ctx context.Context, clientID uuid.UUID, lead *store.Lead, conversationID uuid.UUID) error {
-	if err := c.locker().Release(ctx, conversationID); err != nil {
+	if err := c.locker().Release(ctx, clientID, conversationID); err != nil {
 		return fmt.Errorf("release command conversation: %w", err)
 	}
 

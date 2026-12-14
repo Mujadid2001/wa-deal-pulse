@@ -68,7 +68,7 @@ func (w *Worker) Run(ctx context.Context, job jobs.FollowUp, _ jobs.Meta) error 
 		return err
 	}
 	if reason != "" {
-		return store.SkipFollowUp(ctx, w.DB.Pool, state.row.ID, reason)
+		return store.SkipFollowUp(ctx, w.DB.Pool, state.lead.ClientID, state.row.ID, reason)
 	}
 
 	now := w.now()
@@ -107,7 +107,7 @@ func (w *Worker) loadState(ctx context.Context, job jobs.FollowUp) (*workerState
 		return nil, fmt.Errorf("followup: worker database is not configured")
 	}
 
-	row, err := store.GetFollowUpByLeadKindAnchor(ctx, w.DB.Pool, job.LeadID, job.FollowUpKind, job.Anchor)
+	row, err := store.GetFollowUpByLeadKindAnchor(ctx, w.DB.Pool, job.ClientID, job.LeadID, job.FollowUpKind, job.Anchor)
 	if errors.Is(err, store.ErrNotFound) {
 		return nil, nil
 	}
@@ -115,11 +115,11 @@ func (w *Worker) loadState(ctx context.Context, job jobs.FollowUp) (*workerState
 		return nil, fmt.Errorf("followup: load row: %w", err)
 	}
 
-	lead, err := store.GetLeadByID(ctx, w.DB.Pool, job.LeadID)
+	lead, err := store.GetLead(ctx, w.DB.Pool, job.ClientID, job.LeadID)
 	if err != nil {
 		return nil, fmt.Errorf("followup: load lead: %w", err)
 	}
-	conv, err := store.GetOrCreateConversation(ctx, w.DB.Pool, lead.ID)
+	conv, err := store.GetOrCreateConversation(ctx, w.DB.Pool, lead.ClientID, lead.ID)
 	if err != nil {
 		return nil, fmt.Errorf("followup: load conversation: %w", err)
 	}
@@ -155,7 +155,7 @@ func (w *Worker) skipReason(ctx context.Context, state *workerState, job jobs.Fo
 	}
 
 	if w.Locker != nil {
-		locked, err := w.Locker.IsLocked(ctx, state.conv.ID)
+		locked, err := w.Locker.IsLocked(ctx, state.lead.ClientID, state.conv.ID)
 		if err != nil {
 			return "", fmt.Errorf("followup: check takeover lock: %w", err)
 		}
@@ -175,7 +175,7 @@ func (w *Worker) skipReason(ctx context.Context, state *workerState, job jobs.Fo
 		return "not_qualified", nil
 	}
 
-	sent, err := store.CountSentFollowUps(ctx, w.DB.Pool, state.lead.ID)
+	sent, err := store.CountSentFollowUps(ctx, w.DB.Pool, state.lead.ClientID, state.lead.ID)
 	if err != nil {
 		return "", fmt.Errorf("followup: count sent follow-ups: %w", err)
 	}
@@ -203,7 +203,7 @@ func (w *Worker) send(ctx context.Context, state *workerState, job jobs.FollowUp
 		return err
 	}
 	if locked {
-		return store.SkipFollowUp(ctx, w.DB.Pool, state.row.ID, "locked")
+		return store.SkipFollowUp(ctx, w.DB.Pool, state.lead.ClientID, state.row.ID, "locked")
 	}
 
 	return w.recordSent(ctx, state, job, now, messageID, body, msgType)

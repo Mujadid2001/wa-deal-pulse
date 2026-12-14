@@ -15,10 +15,10 @@ func TestInsertMessageAndGetByWAID(t *testing.T) {
 	client := createTestClient(t, db)
 	number := createTestNumber(t, db, client.ID, "pn-msg-1")
 	lead := createTestLead(t, db, client.ID, number.ID, "+8000001")
-	conv := createTestConversation(t, db, lead.ID)
+	conv := createTestConversation(t, db, client.ID, lead.ID)
 
 	waID := "wa-message-1"
-	id, inserted, err := InsertMessage(ctx, db.Pool, Message{
+	id, inserted, err := InsertMessage(ctx, db.Pool, client.ID, Message{
 		ConversationID: conv.ID,
 		Direction:      "in",
 		SenderType:     "lead",
@@ -57,10 +57,10 @@ func TestInsertMessageDuplicateWAID(t *testing.T) {
 	client := createTestClient(t, db)
 	number := createTestNumber(t, db, client.ID, "pn-msg-2")
 	lead := createTestLead(t, db, client.ID, number.ID, "+8000002")
-	conv := createTestConversation(t, db, lead.ID)
+	conv := createTestConversation(t, db, client.ID, lead.ID)
 
 	waID := "wa-duplicate"
-	firstID, inserted, err := InsertMessage(ctx, db.Pool, Message{
+	firstID, inserted, err := InsertMessage(ctx, db.Pool, client.ID, Message{
 		ConversationID: conv.ID,
 		Direction:      "in",
 		SenderType:     "lead",
@@ -71,7 +71,7 @@ func TestInsertMessageDuplicateWAID(t *testing.T) {
 		t.Fatalf("first insert: inserted=%v err=%v", inserted, err)
 	}
 
-	secondID, inserted, err := InsertMessage(ctx, db.Pool, Message{
+	secondID, inserted, err := InsertMessage(ctx, db.Pool, client.ID, Message{
 		ConversationID: conv.ID,
 		Direction:      "in",
 		SenderType:     "lead",
@@ -88,7 +88,7 @@ func TestInsertMessageDuplicateWAID(t *testing.T) {
 		t.Errorf("id = %v, want zero for duplicate", secondID)
 	}
 
-	messages, err := ListMessages(ctx, db.Pool, conv.ID)
+	messages, err := ListMessages(ctx, db.Pool, client.ID, conv.ID)
 	if err != nil {
 		t.Fatalf("list messages: %v", err)
 	}
@@ -103,10 +103,10 @@ func TestInsertMessageWithoutWAID(t *testing.T) {
 	client := createTestClient(t, db)
 	number := createTestNumber(t, db, client.ID, "pn-msg-3")
 	lead := createTestLead(t, db, client.ID, number.ID, "+8000003")
-	conv := createTestConversation(t, db, lead.ID)
+	conv := createTestConversation(t, db, client.ID, lead.ID)
 
 	for i := 0; i < 2; i++ {
-		_, inserted, err := InsertMessage(ctx, db.Pool, Message{
+		_, inserted, err := InsertMessage(ctx, db.Pool, client.ID, Message{
 			ConversationID: conv.ID,
 			Direction:      "out",
 			SenderType:     "ai",
@@ -127,12 +127,12 @@ func TestListRecentMessagesOldestFirst(t *testing.T) {
 	client := createTestClient(t, db)
 	number := createTestNumber(t, db, client.ID, "pn-msg-4")
 	lead := createTestLead(t, db, client.ID, number.ID, "+8000004")
-	conv := createTestConversation(t, db, lead.ID)
+	conv := createTestConversation(t, db, client.ID, lead.ID)
 
 	base := time.Now().UTC().Truncate(time.Microsecond)
 	for i, body := range []string{"one", "two", "three"} {
 		waID := "wa-recent-" + body
-		_, _, err := InsertMessage(ctx, db.Pool, Message{
+		_, _, err := InsertMessage(ctx, db.Pool, client.ID, Message{
 			ConversationID: conv.ID,
 			Direction:      "in",
 			SenderType:     "lead",
@@ -145,7 +145,7 @@ func TestListRecentMessagesOldestFirst(t *testing.T) {
 		}
 	}
 
-	recent, err := ListRecentMessages(ctx, db.Pool, conv.ID, 2)
+	recent, err := ListRecentMessages(ctx, db.Pool, client.ID, conv.ID, 2)
 	if err != nil {
 		t.Fatalf("list recent messages: %v", err)
 	}
@@ -156,7 +156,7 @@ func TestListRecentMessagesOldestFirst(t *testing.T) {
 		t.Errorf("recent bodies = %q, %q; want two, three", recent[0].Body, recent[1].Body)
 	}
 
-	all, err := ListMessages(ctx, db.Pool, conv.ID)
+	all, err := ListMessages(ctx, db.Pool, client.ID, conv.ID)
 	if err != nil {
 		t.Fatalf("list messages: %v", err)
 	}
@@ -171,13 +171,13 @@ func TestHasNewerInboundAndOutboundAfter(t *testing.T) {
 	client := createTestClient(t, db)
 	number := createTestNumber(t, db, client.ID, "pn-msg-5")
 	lead := createTestLead(t, db, client.ID, number.ID, "+8000005")
-	conv := createTestConversation(t, db, lead.ID)
+	conv := createTestConversation(t, db, client.ID, lead.ID)
 
 	base := time.Now().UTC().Truncate(time.Microsecond)
 	insert := func(direction, body string, at time.Time) {
 		t.Helper()
 		waID := "wa-" + body
-		if _, _, err := InsertMessage(ctx, db.Pool, Message{
+		if _, _, err := InsertMessage(ctx, db.Pool, client.ID, Message{
 			ConversationID: conv.ID,
 			Direction:      direction,
 			SenderType:     "lead",
@@ -193,7 +193,7 @@ func TestHasNewerInboundAndOutboundAfter(t *testing.T) {
 	insert("out", "outbound-1", base.Add(time.Minute))
 	insert("in", "inbound-2", base.Add(2*time.Minute))
 
-	newer, err := HasNewerInbound(ctx, db.Pool, conv.ID, base)
+	newer, err := HasNewerInbound(ctx, db.Pool, client.ID, conv.ID, base)
 	if err != nil {
 		t.Fatalf("has newer inbound: %v", err)
 	}
@@ -201,7 +201,7 @@ func TestHasNewerInboundAndOutboundAfter(t *testing.T) {
 		t.Error("has newer inbound = false, want true")
 	}
 
-	newer, err = HasNewerInbound(ctx, db.Pool, conv.ID, base.Add(2*time.Minute))
+	newer, err = HasNewerInbound(ctx, db.Pool, client.ID, conv.ID, base.Add(2*time.Minute))
 	if err != nil {
 		t.Fatalf("has newer inbound: %v", err)
 	}
@@ -209,7 +209,7 @@ func TestHasNewerInboundAndOutboundAfter(t *testing.T) {
 		t.Error("has newer inbound = true, want false")
 	}
 
-	outAfter, err := HasOutboundAfter(ctx, db.Pool, conv.ID, base)
+	outAfter, err := HasOutboundAfter(ctx, db.Pool, client.ID, conv.ID, base)
 	if err != nil {
 		t.Fatalf("has outbound after: %v", err)
 	}
@@ -217,7 +217,7 @@ func TestHasNewerInboundAndOutboundAfter(t *testing.T) {
 		t.Error("has outbound after = false, want true")
 	}
 
-	outAfter, err = HasOutboundAfter(ctx, db.Pool, conv.ID, base.Add(time.Minute))
+	outAfter, err = HasOutboundAfter(ctx, db.Pool, client.ID, conv.ID, base.Add(time.Minute))
 	if err != nil {
 		t.Fatalf("has outbound after: %v", err)
 	}
@@ -232,10 +232,10 @@ func TestUpdateDeliveryStatus(t *testing.T) {
 	client := createTestClient(t, db)
 	number := createTestNumber(t, db, client.ID, "pn-msg-6")
 	lead := createTestLead(t, db, client.ID, number.ID, "+8000006")
-	conv := createTestConversation(t, db, lead.ID)
+	conv := createTestConversation(t, db, client.ID, lead.ID)
 
 	waID := "wa-status"
-	if _, _, err := InsertMessage(ctx, db.Pool, Message{
+	if _, _, err := InsertMessage(ctx, db.Pool, client.ID, Message{
 		ConversationID: conv.ID,
 		Direction:      "out",
 		SenderType:     "ai",

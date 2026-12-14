@@ -31,7 +31,7 @@ func TestSchedulerInsertsBothAndIsIdempotent(t *testing.T) {
 	schedule()
 	schedule()
 
-	pending, err := store.ListPendingFollowUps(context.Background(), db.Pool, f.lead.ID)
+	pending, err := store.ListPendingFollowUps(context.Background(), db.Pool, f.lead.ClientID, f.lead.ID)
 	if err != nil {
 		t.Fatalf("list pending: %v", err)
 	}
@@ -94,7 +94,7 @@ func TestSchedulerSkipsIneligibleState(t *testing.T) {
 		assertSchedulerSkips(t, func(t *testing.T, db *store.DB, f fixture) (store.Lead, store.Conversation, Locker) {
 			for _, kind := range []string{FollowUpFirst, FollowUpFinal} {
 				row := insertRow(t, db, f, kind, f.anchor.Add(-time.Hour), f.anchor)
-				if err := store.MarkFollowUpSent(context.Background(), db.Pool, row.ID); err != nil {
+				if err := store.MarkFollowUpSent(context.Background(), db.Pool, f.lead.ClientID, row.ID); err != nil {
 					t.Fatalf("mark sent: %v", err)
 				}
 			}
@@ -118,7 +118,7 @@ func assertSchedulerSkips(t *testing.T, setup func(t *testing.T, db *store.DB, f
 	if err != nil {
 		t.Fatalf("schedule: %v", err)
 	}
-	pending, err := store.ListPendingFollowUps(context.Background(), db.Pool, f.lead.ID)
+	pending, err := store.ListPendingFollowUps(context.Background(), db.Pool, f.lead.ClientID, f.lead.ID)
 	if err != nil {
 		t.Fatalf("list pending: %v", err)
 	}
@@ -139,15 +139,15 @@ func TestSchedulerReplyCancelsAndNewTurnReschedules(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("schedule first: %v", err)
 	}
-	if err := store.SkipPendingFollowUps(ctx, db.Pool, f.lead.ID, "lead_replied"); err != nil {
+	if err := store.SkipPendingFollowUps(ctx, db.Pool, f.lead.ClientID, f.lead.ID, "lead_replied"); err != nil {
 		t.Fatalf("skip pending: %v", err)
 	}
 
 	newAnchor := f.anchor.Add(48 * time.Hour)
-	if err := store.UpdateConversationInbound(ctx, db.Pool, f.conversation.ID, newAnchor); err != nil {
+	if err := store.UpdateConversationInbound(ctx, db.Pool, f.lead.ClientID, f.conversation.ID, newAnchor); err != nil {
 		t.Fatalf("update inbound: %v", err)
 	}
-	conv, err := store.GetConversation(ctx, db.Pool, f.conversation.ID)
+	conv, err := store.GetConversation(ctx, db.Pool, f.lead.ClientID, f.conversation.ID)
 	if err != nil {
 		t.Fatalf("load conversation: %v", err)
 	}
@@ -163,7 +163,7 @@ func TestSchedulerReplyCancelsAndNewTurnReschedules(t *testing.T) {
 			t.Errorf("old %s status = %q, want skipped", kind, old.Status)
 		}
 	}
-	pending, err := store.ListPendingFollowUps(ctx, db.Pool, f.lead.ID)
+	pending, err := store.ListPendingFollowUps(ctx, db.Pool, f.lead.ClientID, f.lead.ID)
 	if err != nil {
 		t.Fatalf("list pending: %v", err)
 	}

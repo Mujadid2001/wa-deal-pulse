@@ -17,7 +17,7 @@ func TestPGLocker(t *testing.T) {
 	locker := &PGLocker{DB: db}
 	ctx := context.Background()
 
-	locked, err := locker.IsLocked(ctx, f.conversation.ID)
+	locked, err := locker.IsLocked(ctx, f.client.ID, f.conversation.ID)
 	if err != nil {
 		t.Fatalf("check lock: %v", err)
 	}
@@ -26,10 +26,10 @@ func TestPGLocker(t *testing.T) {
 	}
 
 	until := time.Now().Add(time.Hour)
-	if err := store.SetTakeoverUntil(ctx, db.Pool, f.conversation.ID, &until); err != nil {
+	if err := store.SetTakeoverUntil(ctx, db.Pool, f.client.ID, f.conversation.ID, &until); err != nil {
 		t.Fatalf("set takeover: %v", err)
 	}
-	locked, err = locker.IsLocked(ctx, f.conversation.ID)
+	locked, err = locker.IsLocked(ctx, f.client.ID, f.conversation.ID)
 	if err != nil {
 		t.Fatalf("check lock: %v", err)
 	}
@@ -38,10 +38,10 @@ func TestPGLocker(t *testing.T) {
 	}
 
 	past := time.Now().Add(-time.Hour)
-	if err := store.SetTakeoverUntil(ctx, db.Pool, f.conversation.ID, &past); err != nil {
+	if err := store.SetTakeoverUntil(ctx, db.Pool, f.client.ID, f.conversation.ID, &past); err != nil {
 		t.Fatalf("set past takeover: %v", err)
 	}
-	locked, err = locker.IsLocked(ctx, f.conversation.ID)
+	locked, err = locker.IsLocked(ctx, f.client.ID, f.conversation.ID)
 	if err != nil {
 		t.Fatalf("check expired lock: %v", err)
 	}

@@ -15,15 +15,17 @@ type PGLocker struct {
 	DB *store.DB
 }
 
-func (l *PGLocker) IsLocked(ctx context.Context, conversationID uuid.UUID) (bool, error) {
+func (l *PGLocker) IsLocked(ctx context.Context, clientID, conversationID uuid.UUID) (bool, error) {
 	if l == nil || l.DB == nil {
 		return false, fmt.Errorf("convo: locker database is not configured")
 	}
 
 	var locked bool
 	err := l.DB.Pool.QueryRow(ctx,
-		`SELECT COALESCE(takeover_until > now(), false)
-		 FROM conversations WHERE id = $1`, conversationID).Scan(&locked)
+		`SELECT COALESCE(c.takeover_until > now(), false)
+		 FROM conversations c
+		 JOIN leads l ON l.id = c.lead_id
+		 WHERE c.id = $2 AND l.client_id = $1`, clientID, conversationID).Scan(&locked)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, store.ErrNotFound
 	}

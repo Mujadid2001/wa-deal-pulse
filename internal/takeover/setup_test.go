@@ -97,7 +97,7 @@ func newFixture(t *testing.T, db *store.DB, keyring *crypto.Keyring) fixture {
 	if err != nil {
 		t.Fatalf("create lead: %v", err)
 	}
-	conversation, err := store.GetOrCreateConversation(ctx, db.Pool, lead.ID)
+	conversation, err := store.GetOrCreateConversation(ctx, db.Pool, client.ID, lead.ID)
 	if err != nil {
 		t.Fatalf("create conversation: %v", err)
 	}
@@ -138,9 +138,9 @@ func loadLead(t *testing.T, db *store.DB, f fixture) store.Lead {
 	return *lead
 }
 
-func loadConversation(t *testing.T, db *store.DB, id uuid.UUID) store.Conversation {
+func loadConversation(t *testing.T, db *store.DB, clientID, id uuid.UUID) store.Conversation {
 	t.Helper()
-	conv, err := store.GetConversation(context.Background(), db.Pool, id)
+	conv, err := store.GetConversation(context.Background(), db.Pool, clientID, id)
 	if err != nil {
 		t.Fatalf("load conversation: %v", err)
 	}

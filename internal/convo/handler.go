@@ -18,7 +18,7 @@ import (
 )
 
 type Locker interface {
-	IsLocked(ctx context.Context, conversationID uuid.UUID) (bool, error)
+	IsLocked(ctx context.Context, clientID, conversationID uuid.UUID) (bool, error)
 }
 
 type Limiter interface {
@@ -59,15 +59,15 @@ func (h *Handler) HandleInbound(ctx context.Context, job jobs.HandleInbound, _ j
 	}
 	defer release()
 
-	message, err := h.loadMessage(ctx, job.ConversationID, job.MessageID)
+	message, err := h.loadMessage(ctx, job.ClientID, job.ConversationID, job.MessageID)
 	if err != nil {
 		return err
 	}
-	conversation, err := store.GetConversation(ctx, h.DB.Pool, job.ConversationID)
+	conversation, err := store.GetConversation(ctx, h.DB.Pool, job.ClientID, job.ConversationID)
 	if err != nil {
 		return fmt.Errorf("load conversation: %w", err)
 	}
-	lead, err := h.loadLead(ctx, conversation.LeadID)
+	lead, err := h.loadLead(ctx, job.ClientID, conversation.LeadID)
 	if err != nil {
 		return err
 	}
@@ -84,7 +84,7 @@ func (h *Handler) HandleInbound(ctx context.Context, job jobs.HandleInbound, _ j
 		return fmt.Errorf("load knowledge base: %w", err)
 	}
 
-	if err := store.SkipPendingFollowUps(ctx, h.DB.Pool, lead.ID, "lead_replied"); err != nil {
+	if err := store.SkipPendingFollowUps(ctx, h.DB.Pool, lead.ClientID, lead.ID, "lead_replied"); err != nil {
 		return fmt.Errorf("skip pending follow ups: %w", err)
 	}
 
@@ -120,7 +120,7 @@ func (h *Handler) HandleInbound(ctx context.Context, job jobs.HandleInbound, _ j
 	}
 
 	status, score, updatedLead := mergedLeadState(*lead, response.Extraction, response.NextAction)
-	locked, err := h.takeoverLocked(ctx, conversation.ID)
+	locked, err := h.takeoverLocked(ctx, client.ID, conversation.ID)
 	if err != nil {
 		return err
 	}
@@ -133,7 +133,7 @@ func (h *Handler) HandleInbound(ctx context.Context, job jobs.HandleInbound, _ j
 		return err
 	}
 
-	if err := h.recordOutbound(ctx, conversation.ID, response.Reply, waMessageID); err != nil {
+	if err := h.recordOutbound(ctx, client.ID, conversation.ID, response.Reply, waMessageID); err != nil {
 		return err
 	}
 
@@ -142,7 +142,7 @@ func (h *Handler) HandleInbound(ctx context.Context, job jobs.HandleInbound, _ j
 			leadUpdate(response.Extraction, status, score)); err != nil {
 			return err
 		}
-		if err := h.enqueueSync(ctx, tx, lead.ID); err != nil {
+		if err := h.enqueueSync(ctx, tx, client.ID, lead.ID); err != nil {
 			return err
 		}
 		if status == store.LeadQualified {
@@ -217,6 +217,6 @@ func (h *Handler) currentFollowUps() FollowUps {
 
 type nilLocker struct{}
 
-func (nilLocker) IsLocked(context.Context, uuid.UUID) (bool, error) {
+func (nilLocker) IsLocked(context.Context, uuid.UUID, uuid.UUID) (bool, error) {
 	return false, nil
 }

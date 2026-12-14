@@ -18,7 +18,7 @@ func TestClassifierIgnoresOwnMessage(t *testing.T) {
 	ctx := context.Background()
 
 	waID := "wamid-ai"
-	_, inserted, err := store.InsertMessage(ctx, db.Pool, store.Message{
+	_, inserted, err := store.InsertMessage(ctx, db.Pool, f.client.ID, store.Message{
 		ConversationID: f.conversation.ID,
 		Direction:      "out",
 		SenderType:     "ai",
@@ -40,7 +40,7 @@ func TestClassifierIgnoresOwnMessage(t *testing.T) {
 	if got := loadLead(t, db, f); got.Status != store.LeadNew {
 		t.Fatalf("lead status = %q, want new", got.Status)
 	}
-	if got := loadConversation(t, db, f.conversation.ID); got.TakeoverUntil != nil {
+	if got := loadConversation(t, db, f.client.ID, f.conversation.ID); got.TakeoverUntil != nil {
 		t.Fatal("ai echo set a takeover lock")
 	}
 }
@@ -58,7 +58,7 @@ func TestClassifierSnoozesUnknownEchoThenLocks(t *testing.T) {
 		Anchor:      clk.Now(),
 		ScheduledAt: clk.Now().Add(time.Hour),
 	}
-	if err := store.InsertFollowUp(ctx, db.Pool, followUp); err != nil {
+	if err := store.InsertFollowUp(ctx, db.Pool, f.client.ID, followUp); err != nil {
 		t.Fatalf("insert follow up: %v", err)
 	}
 
@@ -86,7 +86,7 @@ func TestClassifierSnoozesUnknownEchoThenLocks(t *testing.T) {
 	if got := loadLead(t, db, f); got.Status != store.LeadHumanActive {
 		t.Fatalf("lead status = %q, want human_active", got.Status)
 	}
-	if got := loadConversation(t, db, f.conversation.ID); got.TakeoverUntil == nil {
+	if got := loadConversation(t, db, f.client.ID, f.conversation.ID); got.TakeoverUntil == nil {
 		t.Fatal("human echo did not lock the conversation")
 	}
 	message, err := store.GetMessageByWAID(ctx, db.Pool, f.client.ID, job.WAMessageID)
@@ -96,7 +96,7 @@ func TestClassifierSnoozesUnknownEchoThenLocks(t *testing.T) {
 	if message.SenderType != "human" || message.Direction != "out" {
 		t.Fatalf("message = %+v, want outgoing human", message)
 	}
-	pending, err := store.ListPendingFollowUps(ctx, db.Pool, f.lead.ID)
+	pending, err := store.ListPendingFollowUps(ctx, db.Pool, f.client.ID, f.lead.ID)
 	if err != nil {
 		t.Fatalf("list pending follow ups: %v", err)
 	}
@@ -138,7 +138,7 @@ func TestOwnerPauseAndResume(t *testing.T) {
 	if got := loadLead(t, db, f); got.Status != store.LeadHumanActive {
 		t.Fatalf("lead status = %q, want human_active", got.Status)
 	}
-	if got := loadConversation(t, db, f.conversation.ID); got.TakeoverUntil == nil {
+	if got := loadConversation(t, db, f.client.ID, f.conversation.ID); got.TakeoverUntil == nil {
 		t.Fatal("pause did not lock conversation")
 	}
 	event, err := store.LatestAuditEvent(ctx, db.Pool, f.client.ID, "takeover_set", "", "")
@@ -160,7 +160,7 @@ func TestOwnerPauseAndResume(t *testing.T) {
 	if got := loadLead(t, db, f); got.Status != store.LeadQualified {
 		t.Fatalf("restored status = %q, want qualified", got.Status)
 	}
-	if got := loadConversation(t, db, f.conversation.ID); got.TakeoverUntil != nil {
+	if got := loadConversation(t, db, f.client.ID, f.conversation.ID); got.TakeoverUntil != nil {
 		t.Fatal("resume did not clear conversation lock")
 	}
 

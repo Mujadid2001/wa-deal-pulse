@@ -30,7 +30,7 @@ func TestWorkerSendsFirstText(t *testing.T) {
 	}
 
 	if err := worker.Run(ctx, jobs.FollowUp{
-		LeadID: f.lead.ID, FollowUpKind: FollowUpFirst,
+		ClientID: f.client.ID, LeadID: f.lead.ID, FollowUpKind: FollowUpFirst,
 		Anchor: f.anchor, ScheduledAt: firstAt,
 	}, jobs.Meta{}); err != nil {
 		t.Fatalf("run first: %v", err)
@@ -58,7 +58,7 @@ func TestWorkerSendsFinalTemplateAndStopsAtMax(t *testing.T) {
 	setLeadService(t, db, f, "website")
 
 	firstRow := insertRow(t, db, f, FollowUpFirst, f.anchor, f.anchor.Add(22*time.Hour))
-	if err := store.MarkFollowUpSent(ctx, db.Pool, firstRow.ID); err != nil {
+	if err := store.MarkFollowUpSent(ctx, db.Pool, f.lead.ClientID, firstRow.ID); err != nil {
 		t.Fatalf("mark first sent: %v", err)
 	}
 
@@ -72,7 +72,7 @@ func TestWorkerSendsFinalTemplateAndStopsAtMax(t *testing.T) {
 	}
 
 	if err := worker.Run(ctx, jobs.FollowUp{
-		LeadID: f.lead.ID, FollowUpKind: FollowUpFinal,
+		ClientID: f.client.ID, LeadID: f.lead.ID, FollowUpKind: FollowUpFinal,
 		Anchor: f.anchor, ScheduledAt: finalAt,
 	}, jobs.Meta{}); err != nil {
 		t.Fatalf("run final: %v", err)
@@ -92,7 +92,7 @@ func TestWorkerSendsFinalTemplateAndStopsAtMax(t *testing.T) {
 	insertRow(t, db, f, FollowUpFinal, thirdAnchor, thirdAt)
 	worker.Clock = fakeClock(thirdAt)
 	if err := worker.Run(ctx, jobs.FollowUp{
-		LeadID: f.lead.ID, FollowUpKind: FollowUpFinal,
+		ClientID: f.client.ID, LeadID: f.lead.ID, FollowUpKind: FollowUpFinal,
 		Anchor: thirdAnchor, ScheduledAt: thirdAt,
 	}, jobs.Meta{}); err != nil {
 		t.Fatalf("run third: %v", err)
@@ -123,7 +123,7 @@ func TestWorkerUsesFixedFallbackWhenLLMFails(t *testing.T) {
 	}
 
 	if err := worker.Run(ctx, jobs.FollowUp{
-		LeadID: f.lead.ID, FollowUpKind: FollowUpFirst,
+		ClientID: f.client.ID, LeadID: f.lead.ID, FollowUpKind: FollowUpFirst,
 		Anchor: f.anchor, ScheduledAt: scheduled,
 	}, jobs.Meta{}); err != nil {
 		t.Fatalf("run: %v", err)
@@ -150,7 +150,7 @@ func TestWorkerSnoozesOutsideBusinessHours(t *testing.T) {
 		Clock: fakeClock(scheduled), Model: "test-model",
 	}
 	err := worker.Run(ctx, jobs.FollowUp{
-		LeadID: f.lead.ID, FollowUpKind: FollowUpFirst,
+		ClientID: f.client.ID, LeadID: f.lead.ID, FollowUpKind: FollowUpFirst,
 		Anchor: f.anchor, ScheduledAt: scheduled,
 	}, jobs.Meta{})
 	if err == nil || !strings.Contains(err.Error(), "snooze") {
@@ -182,7 +182,7 @@ func TestWorkerRechecksLockImmediatelyBeforeSending(t *testing.T) {
 		Clock:    fakeClock(f.anchor.Add(23*time.Hour + 30*time.Minute)), Model: "test-model",
 	}
 	if err := worker.Run(ctx, jobs.FollowUp{
-		LeadID: f.lead.ID, FollowUpKind: FollowUpFirst,
+		ClientID: f.client.ID, LeadID: f.lead.ID, FollowUpKind: FollowUpFirst,
 		Anchor: f.anchor, ScheduledAt: scheduled,
 	}, jobs.Meta{}); err != nil {
 		t.Fatalf("run: %v", err)

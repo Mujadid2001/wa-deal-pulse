@@ -57,7 +57,7 @@ type fakeLocker struct {
 	calls   int
 }
 
-func (l *fakeLocker) IsLocked(context.Context, uuid.UUID) (bool, error) {
+func (l *fakeLocker) IsLocked(context.Context, uuid.UUID, uuid.UUID) (bool, error) {
 	index := l.calls
 	l.calls++
 	if index < len(l.errs) && l.errs[index] != nil {
@@ -172,11 +172,11 @@ func newFixture(t *testing.T, db *store.DB, keyring *crypto.Keyring, clk *clock.
 	if err != nil {
 		t.Fatalf("create lead: %v", err)
 	}
-	conversation, err := store.GetOrCreateConversation(context.Background(), db.Pool, lead.ID)
+	conversation, err := store.GetOrCreateConversation(context.Background(), db.Pool, client.ID, lead.ID)
 	if err != nil {
 		t.Fatalf("create conversation: %v", err)
 	}
-	message := addInbound(t, db, clk, conversation.ID, "wamid-in-1", msgType, body)
+	message := addInbound(t, db, clk, client.ID, conversation.ID, "wamid-in-1", msgType, body)
 
 	saveSecret(t, db, keyring, client.ID, store.SecretWAToken, "wa-token")
 	saveSecret(t, db, keyring, client.ID, store.SecretLLMKey, "llm-key")
@@ -190,11 +190,11 @@ func newFixture(t *testing.T, db *store.DB, keyring *crypto.Keyring, clk *clock.
 	}
 }
 
-func addInbound(t *testing.T, db *store.DB, clk *clock.FakeClock, conversationID uuid.UUID, waID, msgType, body string) store.Message {
+func addInbound(t *testing.T, db *store.DB, clk *clock.FakeClock, clientID, conversationID uuid.UUID, waID, msgType, body string) store.Message {
 	t.Helper()
 
 	createdAt := clk.Now()
-	id, inserted, err := store.InsertMessage(context.Background(), db.Pool, store.Message{
+	id, inserted, err := store.InsertMessage(context.Background(), db.Pool, clientID, store.Message{
 		ConversationID: conversationID,
 		Direction:      "in",
 		SenderType:     "lead",
@@ -264,7 +264,11 @@ func newFakeSender(t *testing.T) *wa.FakeSender {
 }
 
 func fakeJob(f fixture) jobs.HandleInbound {
-	return jobs.HandleInbound{ConversationID: f.conversation.ID, MessageID: f.message.ID}
+	return jobs.HandleInbound{
+		ClientID:       f.client.ID,
+		ConversationID: f.conversation.ID,
+		MessageID:      f.message.ID,
+	}
 }
 
 func loadFixtureLead(t *testing.T, db *store.DB, f fixture) store.Lead {

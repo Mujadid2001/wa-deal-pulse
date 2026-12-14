@@ -101,17 +101,6 @@ func TestGetLeadAndGetLeadByPhone(t *testing.T) {
 		t.Errorf("id = %v, want %v", byPhone.ID, lead.ID)
 	}
 
-	foundByID, err := GetLeadByID(ctx, db.Pool, lead.ID)
-	if err != nil {
-		t.Fatalf("get lead by id: %v", err)
-	}
-	if foundByID.ID != lead.ID {
-		t.Errorf("id = %v, want %v", foundByID.ID, lead.ID)
-	}
-	if _, err := GetLeadByID(ctx, db.Pool, uuid.New()); !errors.Is(err, ErrNotFound) {
-		t.Fatalf("missing lead error = %v, want ErrNotFound", err)
-	}
-
 	if _, err := GetLead(ctx, db.Pool, client.ID, uuid.New()); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("error = %v, want ErrNotFound", err)
 	}
