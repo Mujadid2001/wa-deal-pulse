@@ -29,6 +29,22 @@ type FollowUps interface {
 	ScheduleFollowUps(ctx context.Context, tx pgx.Tx, lead store.Lead, conv store.Conversation) error
 }
 
+const lowConfidenceThreshold = 0.5
+
+func needsHumanReview(response llm.Response) bool {
+	if response.NextAction == "escalate" {
+		return true
+	}
+	return response.Confidence < lowConfidenceThreshold
+}
+
+func humanReviewReason(response llm.Response) string {
+	if response.NextAction == "escalate" {
+		return "out_of_scope"
+	}
+	return "low_confidence"
+}
+
 type Config struct {
 	FallbackText string
 	Model        string
@@ -118,6 +134,9 @@ func (h *Handler) HandleInbound(ctx context.Context, job jobs.HandleInbound, _ j
 	if err != nil {
 		return h.handleLLMFailure(ctx, client, lead, number, conversation.ID)
 	}
+	if needsHumanReview(response) {
+		return h.handleHumanReview(ctx, client, lead, number, conversation.ID, humanReviewReason(response))
+	}
 
 	status, score, updatedLead := mergedLeadState(*lead, response.Extraction, response.NextAction)
 	locked, err := h.takeoverLocked(ctx, client.ID, conversation.ID)
@@ -143,7 +162,7 @@ func (h *Handler) HandleInbound(ctx context.Context, job jobs.HandleInbound, _ j
 			return err
 		}
 		if err := h.enqueueSync(ctx, tx, client.ID, lead.ID); err != nil {
-			return err
+			return fmt.Errorf("enqueue sync: %w", err)
 		}
 		if status == store.LeadQualified {
 			if err := h.currentFollowUps().ScheduleFollowUps(ctx, tx, updatedLead, *conversation); err != nil {

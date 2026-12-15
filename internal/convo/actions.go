@@ -179,6 +179,42 @@ func (h *Handler) handleLLMFailure(
 	})
 }
 
+func (h *Handler) handleHumanReview(
+	ctx context.Context,
+	client *store.Client,
+	lead *store.Lead,
+	number *store.Number,
+	conversationID uuid.UUID,
+	reason string,
+) error {
+	locked, err := h.takeoverLocked(ctx, client.ID, conversationID)
+	if err != nil {
+		return err
+	}
+	if locked {
+		return nil
+	}
+
+	fallback := h.fallbackText()
+	waMessageID, err := h.sendReply(ctx, client, number, lead.Phone, fallback)
+	if err != nil {
+		h.log().Warn("human review fallback send failed", slog.String("error", err.Error()))
+	} else if err := h.recordOutbound(ctx, client.ID, conversationID, fallback, waMessageID); err != nil {
+		return err
+	}
+
+	return h.DB.WithTx(ctx, func(tx pgx.Tx) error {
+		if err := store.SetLeadStatus(ctx, tx, client.ID, lead.ID, store.LeadNeedsReview); err != nil {
+			return fmt.Errorf("mark lead needs review: %w", err)
+		}
+		if err := store.InsertAuditEvent(ctx, tx, client.ID, "needs_human_review",
+			map[string]string{"reason": reason}); err != nil {
+			return fmt.Errorf("audit needs review: %w", err)
+		}
+		return h.enqueueSync(ctx, tx, client.ID, lead.ID)
+	})
+}
+
 func (h *Handler) converse(ctx context.Context, client *store.Client, request llm.Request) (llm.Response, error) {
 	if h.Provider == nil {
 		return llm.Response{}, fmt.Errorf("convo: provider is not configured")
