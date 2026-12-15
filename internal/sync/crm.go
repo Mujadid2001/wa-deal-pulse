@@ -62,7 +62,12 @@ func (c *CRM) Send(ctx context.Context, webhookURL, secret string, lead store.Le
 
 func (c *CRM) httpClient() *http.Client {
 	if c != nil && c.Client != nil {
-		return c.Client
+		if c.Client.Timeout > 0 {
+			return c.Client
+		}
+		client := *c.Client
+		client.Timeout = crmHTTPTimeout
+		return &client
 	}
 	return &http.Client{Timeout: crmHTTPTimeout}
 }

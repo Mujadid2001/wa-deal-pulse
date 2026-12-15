@@ -85,6 +85,11 @@ func New(cfg Config, clk clock.Clock) (*Server, error) {
 }
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	setSecurityHeaders(w)
+	if strings.HasPrefix(r.URL.Path, "/admin/static/") {
+		s.serveStatic(w, r)
+		return
+	}
 	if r.URL.Path == loginPath {
 		if isStateChanging(r.Method) && !s.validCSRF(r) {
 			http.Error(w, "invalid csrf token", http.StatusForbidden)

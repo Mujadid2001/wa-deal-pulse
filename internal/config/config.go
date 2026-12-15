@@ -1,9 +1,11 @@
 package config
 
 import (
+	"encoding/base64"
 	"fmt"
 	"os"
 	"strconv"
+	"strings"
 )
 
 const (
@@ -50,11 +52,10 @@ func Load() (*Config, error) {
 
 	var missing []string
 	for _, varName := range required {
-		if os.Getenv(varName) == "" {
+		if strings.TrimSpace(os.Getenv(varName)) == "" {
 			missing = append(missing, varName)
 		}
 	}
-
 	if len(missing) > 0 {
 		return nil, fmt.Errorf("missing required environment variables: %v", missing)
 	}
@@ -68,38 +69,21 @@ func Load() (*Config, error) {
 		return nil, err
 	}
 
-	var port string
-	if port = os.Getenv("PORT"); port != "" {
-		return &Config{
-			AppEnv:             getEnv("APP_ENV", "development"),
-			HTTPAddr:           ":" + port,
-			PublicBaseURL:      getEnv("PUBLIC_BASE_URL", "http://localhost:8080"),
-			DatabaseURL:        os.Getenv("DATABASE_URL"),
-			RedisURL:           os.Getenv("REDIS_URL"),
-			TestDatabaseURL:    getEnv("TEST_DATABASE_URL", ""),
-			TestRedisURL:       getEnv("TEST_REDIS_URL", ""),
-			MasterKey:          os.Getenv("MASTER_KEY"),
-			SessionSecret:      os.Getenv("SESSION_SECRET"),
-			AdminEmail:         os.Getenv("ADMIN_EMAIL"),
-			AdminPasswordHash:  os.Getenv("ADMIN_PASSWORD_HASH"),
-			LLMMode:            getEnv("LLM_MODE", "fake"),
-			WAMode:             getEnv("WA_MODE", "fake"),
-			SheetsMode:         getEnv("SHEETS_MODE", "fake"),
-			AnthropicModel:     getEnv("ANTHROPIC_MODEL", "claude-haiku-5-5"),
-			AnthropicFallback:  getEnv("ANTHROPIC_FALLBACK_MODEL", "claude-sonnet-5-5"),
-			WAGraphVersion:     getEnv("WA_GRAPH_VERSION", "v23.0"),
-			GoogleSAJSONB64:    getEnv("GOOGLE_SA_JSON_B64", ""),
-			FirstFollowupHours: firstFollowupHours,
-			TakeoverHours:      takeoverHours,
-			WATemplateFollowup: getEnv("WA_TEMPLATE_FOLLOWUP", "followup_nudge"),
-			WATemplateBrief:    getEnv("WA_TEMPLATE_BRIEF", "daily_brief"),
-			LLMFallbackText:    getEnv("LLM_FALLBACK_TEXT", "Thanks for your message! A team member will reply shortly."),
-		}, nil
+	cfg := buildConfig(firstFollowupHours, takeoverHours)
+	if err := validate(cfg); err != nil {
+		return nil, err
 	}
+	return cfg, nil
+}
 
+func buildConfig(firstFollowupHours, takeoverHours int) *Config {
+	httpAddr := getEnv("HTTP_ADDR", ":8080")
+	if port := os.Getenv("PORT"); port != "" {
+		httpAddr = ":" + port
+	}
 	return &Config{
 		AppEnv:             getEnv("APP_ENV", "development"),
-		HTTPAddr:           getEnv("HTTP_ADDR", ":8080"),
+		HTTPAddr:           httpAddr,
 		PublicBaseURL:      getEnv("PUBLIC_BASE_URL", "http://localhost:8080"),
 		DatabaseURL:        os.Getenv("DATABASE_URL"),
 		RedisURL:           os.Getenv("REDIS_URL"),
@@ -121,7 +105,37 @@ func Load() (*Config, error) {
 		WATemplateFollowup: getEnv("WA_TEMPLATE_FOLLOWUP", "followup_nudge"),
 		WATemplateBrief:    getEnv("WA_TEMPLATE_BRIEF", "daily_brief"),
 		LLMFallbackText:    getEnv("LLM_FALLBACK_TEXT", "Thanks for your message! A team member will reply shortly."),
-	}, nil
+	}
+}
+
+func validate(cfg *Config) error {
+	decoded, err := base64.StdEncoding.DecodeString(strings.TrimSpace(cfg.MasterKey))
+	if err != nil {
+		return fmt.Errorf("MASTER_KEY must be valid base64 that decodes to 32 bytes: %w", err)
+	}
+	if len(decoded) != 32 {
+		return fmt.Errorf("MASTER_KEY must decode to 32 bytes, got %d", len(decoded))
+	}
+	if !strings.EqualFold(strings.TrimSpace(cfg.AppEnv), "production") {
+		return nil
+	}
+	var problems []string
+	for _, item := range []struct{ name, value string }{
+		{"LLM_MODE", cfg.LLMMode},
+		{"WA_MODE", cfg.WAMode},
+		{"SHEETS_MODE", cfg.SheetsMode},
+	} {
+		if !strings.EqualFold(strings.TrimSpace(item.value), "live") {
+			problems = append(problems, fmt.Sprintf(`%s must be "live" in production (got %q)`, item.name, item.value))
+		}
+	}
+	if strings.TrimSpace(cfg.AdminPasswordHash) == "" {
+		problems = append(problems, "ADMIN_PASSWORD_HASH must be set in production")
+	}
+	if len(problems) > 0 {
+		return fmt.Errorf("invalid production configuration: %s", strings.Join(problems, "; "))
+	}
+	return nil
 }
 
 func getEnv(key, defaultVal string) string {

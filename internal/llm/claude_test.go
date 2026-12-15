@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 func newClaudeTestProvider(t *testing.T, handler http.HandlerFunc) *ClaudeProvider {
@@ -260,5 +261,19 @@ func TestClaudeProviderRespectsContext(t *testing.T) {
 	})
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("err = %v, want context canceled", err)
+	}
+}
+
+func TestClaudeProviderUsesHTTPTimeout(t *testing.T) {
+	if got := (&ClaudeProvider{}).httpClient().Timeout; got <= 0 {
+		t.Fatalf("default timeout = %s, want > 0", got)
+	}
+	zero := &ClaudeProvider{HTTP: &http.Client{}}
+	if got := zero.httpClient().Timeout; got <= 0 {
+		t.Fatalf("zero client timeout = %s, want > 0", got)
+	}
+	custom := &ClaudeProvider{HTTP: &http.Client{Timeout: 3 * time.Second}}
+	if got := custom.httpClient().Timeout; got != 3*time.Second {
+		t.Fatalf("custom timeout = %s, want preserved", got)
 	}
 }

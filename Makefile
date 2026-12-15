@@ -45,6 +45,8 @@ check:
 	fi
 	@echo "Running go vet..."
 	@go vet ./... || exit 1
+	@echo "Checking log attribute keys..."
+	@./scripts/check-logs.sh || exit 1
 	@echo "Running tests..."
 	@go test ./... || exit 1
 	@echo "✓ All checks passed"

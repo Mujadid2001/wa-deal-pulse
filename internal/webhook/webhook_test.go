@@ -114,8 +114,25 @@ func TestPostUnknownToken(t *testing.T) {
 	env := newTestEnv(t)
 	body := readFixture(t, "inbound_text.json")
 
-	if rec := env.postSigned(t, "unknown-token", body); rec.Code != http.StatusNotFound {
+	rec := env.postSigned(t, "unknown-token", body)
+	if rec.Code != http.StatusNotFound {
 		t.Fatalf("status = %d, want %d", rec.Code, http.StatusNotFound)
+	}
+	getRec := env.get(t, "unknown-token", "")
+	if getRec.Code != http.StatusNotFound {
+		t.Fatalf("GET status = %d, want %d", getRec.Code, http.StatusNotFound)
+	}
+	if rec.Body.String() != getRec.Body.String() || rec.Body.Len() == 0 {
+		t.Fatalf("unknown token bodies differ: POST=%q GET=%q", rec.Body.String(), getRec.Body.String())
+	}
+}
+
+func TestPostRejectsOversizedBody(t *testing.T) {
+	env := newTestEnv(t)
+	body := make([]byte, maxBodyBytes+1)
+	rec := env.postSigned(t, env.number.WebhookToken, body)
+	if rec.Code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("status = %d, want %d", rec.Code, http.StatusRequestEntityTooLarge)
 	}
 }
 

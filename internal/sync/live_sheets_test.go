@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"github.com/Mujadid2001/wa-deal-pulse/internal/store"
+	"golang.org/x/oauth2"
+	"golang.org/x/oauth2/google"
 	"google.golang.org/api/option"
 	"google.golang.org/api/sheets/v4"
 )
@@ -93,5 +95,15 @@ func TestLiveSheetsUpsertLeadAppendsAndUpdates(t *testing.T) {
 
 	if _, err := writer.UpsertLead(ctx, "", "Leads", 0, lead); err == nil {
 		t.Fatal("expected empty sheet id error")
+	}
+}
+
+func TestNewSheetsHTTPClientHasTimeout(t *testing.T) {
+	creds := &google.Credentials{
+		TokenSource: oauth2.StaticTokenSource(&oauth2.Token{AccessToken: "token"}),
+	}
+	client := newSheetsHTTPClient(context.Background(), creds)
+	if client.Timeout != sheetHTTPTimeout || client.Timeout <= 0 {
+		t.Fatalf("timeout = %s, want %s", client.Timeout, sheetHTTPTimeout)
 	}
 }

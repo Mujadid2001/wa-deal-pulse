@@ -5,20 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{{if .Title}}{{.Title}} - {{end}}Deal Pulse Admin</title>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@picocss/pico@2/css/pico.min.css">
+  <link rel="stylesheet" href="/admin/static/admin.css">
   <script src="https://unpkg.com/htmx.org@2.0.4" defer></script>
-  <style>
-    .field-error { color: #cf222e; }
-    .ready-ok { color: #1a7f37; }
-    .ready-missing { color: #cf222e; }
-    .char-warning { color: #cf222e; font-weight: bold; }
-    .copy-status { color: #1a7f37; }
-    .thread { display: flex; flex-direction: column; gap: 0.5rem; }
-    .bubble { margin: 0; padding: 0.75rem 1rem; max-width: 75%; }
-    .bubble-lead { align-self: flex-start; background: #eef1f4; }
-    .bubble-ai { align-self: flex-end; background: #e3f2fd; }
-    .bubble-human { align-self: flex-end; background: #e8f5e9; }
-    .bubble p { margin: 0; }
-  </style>
+  <script src="/admin/static/admin.js" defer></script>
 </head>
 <body>
   <header class="container">

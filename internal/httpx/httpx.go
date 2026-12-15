@@ -22,6 +22,15 @@ type WebhookHandler interface {
 }
 
 func NewRouter(cfg config.Config, logger *slog.Logger, webhooks ...WebhookHandler) *gin.Engine {
+	return NewRouterWithReadiness(cfg, logger, ReadinessChecks{}, webhooks...)
+}
+
+func NewRouterWithReadiness(
+	cfg config.Config,
+	logger *slog.Logger,
+	readiness ReadinessChecks,
+	webhooks ...WebhookHandler,
+) *gin.Engine {
 	gin.SetMode(gin.ReleaseMode)
 	engine := gin.New()
 
@@ -32,10 +41,13 @@ func NewRouter(cfg config.Config, logger *slog.Logger, webhooks ...WebhookHandle
 	engine.GET("/healthz", func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"status": "ok"})
 	})
+	engine.GET("/readyz", readyHandler(readiness))
 
 	if len(webhooks) > 0 && webhooks[0] != nil {
-		engine.GET("/webhooks/whatsapp/:token", webhooks[0].Get)
-		engine.POST("/webhooks/whatsapp/:token", webhooks[0].Post)
+		limiter := newWebhookRateLimiter(webhookRateLimit, webhookRateWindow, nil)
+		limited := webhookRateLimitMiddleware(limiter)
+		engine.GET("/webhooks/whatsapp/:token", limited, webhooks[0].Get)
+		engine.POST("/webhooks/whatsapp/:token", limited, webhooks[0].Post)
 	}
 
 	return engine

@@ -47,14 +47,28 @@ func invoke[T river.JobArgs](
 	job *river.Job[T],
 	logger *slog.Logger,
 	handler func(context.Context, T, Meta) error,
-) error {
+) (err error) {
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			if logger != nil {
+				logger.Error("job handler panicked",
+					slog.String("kind", job.Kind),
+					slog.String("panic_type", fmt.Sprintf("%T", recovered)),
+				)
+			}
+			err = fmt.Errorf("job %s panicked: %T", job.Kind, recovered)
+		}
+	}()
+
 	if handler == nil {
-		logger.Warn("job handler not registered", slog.String("kind", job.Kind))
+		if logger != nil {
+			logger.Warn("job handler not registered", slog.String("kind", job.Kind))
+		}
 		return nil
 	}
 
 	meta := Meta{Attempt: job.Attempt, MaxAttempts: job.MaxAttempts, Snoozes: snoozeCount(job.Metadata)}
-	err := handler(ctx, job.Args, meta)
+	err = handler(ctx, job.Args, meta)
 	var snooze *snoozeError
 	if errors.As(err, &snooze) {
 		return river.JobSnooze(snooze.delay)

@@ -19,7 +19,10 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-const maxBodyBytes = 1 << 20
+const (
+	maxBodyBytes = 1 << 20
+	notFoundBody = `{"error":"not found"}`
+)
 
 type Handler struct {
 	DB       *store.DB
@@ -102,7 +105,7 @@ func (h *Handler) Post(c *gin.Context) {
 func (h *Handler) numberForToken(c *gin.Context) *store.Number {
 	number, err := store.GetNumberByWebhookToken(c.Request.Context(), h.DB.Pool, c.Param("token"))
 	if errors.Is(err, store.ErrNotFound) {
-		c.Status(http.StatusNotFound)
+		writeNotFound(c)
 		return nil
 	}
 	if err != nil {
@@ -111,6 +114,10 @@ func (h *Handler) numberForToken(c *gin.Context) *store.Number {
 		return nil
 	}
 	return number
+}
+
+func writeNotFound(c *gin.Context) {
+	c.Data(http.StatusNotFound, "application/json; charset=utf-8", []byte(notFoundBody))
 }
 
 func readBody(c *gin.Context) ([]byte, bool) {

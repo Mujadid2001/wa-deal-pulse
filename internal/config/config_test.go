@@ -1,7 +1,9 @@
 package config
 
 import (
+	"encoding/base64"
 	"os"
+	"strings"
 	"testing"
 )
 
@@ -86,7 +88,7 @@ func TestLoad_RequiredVarsMissing_AllTogether(t *testing.T) {
 func TestLoad_InvalidIntReturnsError(t *testing.T) {
 	t.Setenv("DATABASE_URL", "postgres://test")
 	t.Setenv("REDIS_URL", "redis://test")
-	t.Setenv("MASTER_KEY", "testkey")
+	t.Setenv("MASTER_KEY", validTestMasterKey())
 	t.Setenv("SESSION_SECRET", "testsecret")
 	t.Setenv("ADMIN_EMAIL", "admin@example.com")
 	t.Setenv("ADMIN_PASSWORD_HASH", "testhash")
@@ -101,7 +103,7 @@ func TestLoad_PORTOverridesHTTPAddr(t *testing.T) {
 	t.Setenv("PORT", "9000")
 	t.Setenv("DATABASE_URL", "postgres://test")
 	t.Setenv("REDIS_URL", "redis://test")
-	t.Setenv("MASTER_KEY", "testkey")
+	t.Setenv("MASTER_KEY", validTestMasterKey())
 	t.Setenv("SESSION_SECRET", "testsecret")
 	t.Setenv("ADMIN_EMAIL", "admin@example.com")
 	t.Setenv("ADMIN_PASSWORD_HASH", "testhash")
@@ -118,7 +120,7 @@ func TestLoad_PORTOverridesHTTPAddr(t *testing.T) {
 func TestLoad_Defaults(t *testing.T) {
 	t.Setenv("DATABASE_URL", "postgres://test")
 	t.Setenv("REDIS_URL", "redis://test")
-	t.Setenv("MASTER_KEY", "testkey")
+	t.Setenv("MASTER_KEY", validTestMasterKey())
 	t.Setenv("SESSION_SECRET", "testsecret")
 	t.Setenv("ADMIN_EMAIL", "admin@example.com")
 	t.Setenv("ADMIN_PASSWORD_HASH", "testhash")
@@ -163,16 +165,16 @@ func TestLoad_Defaults(t *testing.T) {
 func TestLoadOverrides(t *testing.T) {
 	t.Setenv("DATABASE_URL", "postgres://test")
 	t.Setenv("REDIS_URL", "redis://test")
-	t.Setenv("MASTER_KEY", "testkey")
+	t.Setenv("MASTER_KEY", validTestMasterKey())
 	t.Setenv("SESSION_SECRET", "testsecret")
 	t.Setenv("ADMIN_EMAIL", "admin@example.com")
 	t.Setenv("ADMIN_PASSWORD_HASH", "testhash")
 	t.Setenv("APP_ENV", "production")
 	t.Setenv("HTTP_ADDR", ":3000")
 	t.Setenv("PUBLIC_BASE_URL", "https://example.com")
-	t.Setenv("LLM_MODE", "real")
-	t.Setenv("WA_MODE", "real")
-	t.Setenv("SHEETS_MODE", "real")
+	t.Setenv("LLM_MODE", "live")
+	t.Setenv("WA_MODE", "live")
+	t.Setenv("SHEETS_MODE", "live")
 	t.Setenv("ANTHROPIC_MODEL", "claude-opus-4-8")
 	t.Setenv("ANTHROPIC_FALLBACK_MODEL", "claude-sonnet-4-6")
 	t.Setenv("WA_GRAPH_VERSION", "v24.0")
@@ -195,13 +197,13 @@ func TestLoadOverrides(t *testing.T) {
 	if cfg.PublicBaseURL != "https://example.com" {
 		t.Errorf("expected PublicBaseURL=https://example.com, got=%s", cfg.PublicBaseURL)
 	}
-	if cfg.LLMMode != "real" {
+	if cfg.LLMMode != "live" {
 		t.Errorf("expected LLMMode=real, got=%s", cfg.LLMMode)
 	}
-	if cfg.WAMode != "real" {
+	if cfg.WAMode != "live" {
 		t.Errorf("expected WAMode=real, got=%s", cfg.WAMode)
 	}
-	if cfg.SheetsMode != "real" {
+	if cfg.SheetsMode != "live" {
 		t.Errorf("expected SheetsMode=real, got=%s", cfg.SheetsMode)
 	}
 	if cfg.AnthropicModel != "claude-opus-4-8" {
@@ -229,4 +231,67 @@ func containsSubstring(s, substr string) bool {
 		}
 	}
 	return false
+}
+
+func validTestMasterKey() string {
+	return base64.StdEncoding.EncodeToString(make([]byte, 32))
+}
+
+func setValidConfigEnv(t *testing.T) {
+	t.Setenv("DATABASE_URL", "postgres://test")
+	t.Setenv("REDIS_URL", "redis://test")
+	t.Setenv("MASTER_KEY", validTestMasterKey())
+	t.Setenv("SESSION_SECRET", "testsecret")
+	t.Setenv("ADMIN_EMAIL", "admin@example.com")
+	t.Setenv("ADMIN_PASSWORD_HASH", "testhash")
+}
+
+func TestLoadRejectsInvalidMasterKey(t *testing.T) {
+	cases := []struct {
+		name  string
+		value string
+		want  string
+	}{
+		{"not base64", "testkey", "valid base64"},
+		{"too short", base64.StdEncoding.EncodeToString(make([]byte, 16)), "must decode to 32 bytes"},
+		{"too long", base64.StdEncoding.EncodeToString(make([]byte, 33)), "must decode to 32 bytes"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			setValidConfigEnv(t)
+			t.Setenv("MASTER_KEY", tc.value)
+			_, err := Load()
+			if err == nil || !strings.Contains(err.Error(), "MASTER_KEY") || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("error = %v, want MASTER_KEY error containing %q", err, tc.want)
+			}
+		})
+	}
+}
+
+func TestLoadRejectsNonLiveModesInProduction(t *testing.T) {
+	for _, envName := range []string{"LLM_MODE", "WA_MODE", "SHEETS_MODE"} {
+		t.Run(envName, func(t *testing.T) {
+			setValidConfigEnv(t)
+			t.Setenv("APP_ENV", "production")
+			t.Setenv("LLM_MODE", "live")
+			t.Setenv("WA_MODE", "live")
+			t.Setenv("SHEETS_MODE", "live")
+			t.Setenv(envName, "fake")
+			_, err := Load()
+			if err == nil || !strings.Contains(err.Error(), envName) || !strings.Contains(err.Error(), `"live"`) {
+				t.Fatalf("error = %v, want clear production error for %s", err, envName)
+			}
+		})
+	}
+}
+
+func TestLoadAllowsFakeModesInDevelopment(t *testing.T) {
+	setValidConfigEnv(t)
+	t.Setenv("APP_ENV", "development")
+	t.Setenv("LLM_MODE", "fake")
+	t.Setenv("WA_MODE", "fake")
+	t.Setenv("SHEETS_MODE", "fake")
+	if _, err := Load(); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
 }

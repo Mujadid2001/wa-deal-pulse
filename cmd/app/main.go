@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
-	"strings"
 	"syscall"
 	"time"
 
@@ -20,7 +19,6 @@ import (
 	"github.com/Mujadid2001/wa-deal-pulse/internal/followup"
 	"github.com/Mujadid2001/wa-deal-pulse/internal/httpx"
 	"github.com/Mujadid2001/wa-deal-pulse/internal/jobs"
-	"github.com/Mujadid2001/wa-deal-pulse/internal/llm"
 	"github.com/Mujadid2001/wa-deal-pulse/internal/rediskit"
 	"github.com/Mujadid2001/wa-deal-pulse/internal/store"
 	syncpkg "github.com/Mujadid2001/wa-deal-pulse/internal/sync"
@@ -72,6 +70,7 @@ func runServe() {
 	}
 
 	logger := setupLogger(cfg)
+	slog.SetDefault(logger)
 	logger.Info("starting server", slog.String("addr", cfg.HTTPAddr))
 
 	startupCtx, startupCancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -82,7 +81,6 @@ func runServe() {
 		logger.Error("database connection failed", slog.String("error", err.Error()))
 		os.Exit(1)
 	}
-	defer db.Close()
 
 	keyring, err := crypto.NewKeyring(cfg.MasterKey)
 	if err != nil {
@@ -94,9 +92,6 @@ func runServe() {
 	if err != nil {
 		logger.Warn("redis unavailable; running without redis", slog.String("error", err.Error()))
 		redisClient = nil
-	}
-	if redisClient != nil {
-		defer redisClient.Close()
 	}
 
 	locker := &takeover.Locker{
@@ -184,7 +179,6 @@ func runServe() {
 	briefWorker.Enqueuer = enqueuer
 
 	riverCtx, riverCancel := context.WithCancel(context.Background())
-	defer riverCancel()
 
 	if err := riverClient.Start(riverCtx); err != nil {
 		logger.Error("river start failed", slog.String("error", err.Error()))
@@ -210,7 +204,18 @@ func runServe() {
 		os.Exit(1)
 	}
 
-	router := httpx.NewRouter(*cfg, logger, webhookHandler)
+	readiness := httpx.ReadinessChecks{
+		Postgres: func(ctx context.Context) error {
+			return db.Pool.Ping(ctx)
+		},
+		Redis: func(ctx context.Context) error {
+			if redisClient == nil {
+				return fmt.Errorf("redis unavailable")
+			}
+			return redisClient.Ping(ctx).Err()
+		},
+	}
+	router := httpx.NewRouterWithReadiness(*cfg, logger, readiness, webhookHandler)
 	httpx.MountAdmin(router, adminHandler)
 
 	server := &http.Server{
@@ -241,59 +246,23 @@ func runServe() {
 		logger.Info("shutting down server...")
 	}
 
-	riverStopCtx, riverStopCancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer riverStopCancel()
-
-	if err := riverClient.Stop(riverStopCtx); err != nil {
-		logger.Error("river shutdown failed", slog.String("error", err.Error()))
+	targets := shutdownTargets{
+		HTTP:  server,
+		River: riverClient,
+		Redis: func() error {
+			if redisClient != nil {
+				return redisClient.Close()
+			}
+			return nil
+		},
+		Postgres: func() { db.Close() },
 	}
+	shutdownAll(context.Background(), targets, logger)
 	riverCancel()
 
 	if serveErr != nil {
 		os.Exit(1)
 	}
 
-	shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer shutdownCancel()
-
-	if err := server.Shutdown(shutdownCtx); err != nil {
-		logger.Error("server shutdown failed", slog.String("error", err.Error()))
-		os.Exit(1)
-	}
-
 	logger.Info("server stopped")
-}
-
-func newSheetsWriter(ctx context.Context, cfg *config.Config, logger *slog.Logger) syncpkg.SheetsWriter {
-	if strings.EqualFold(strings.TrimSpace(cfg.SheetsMode), "fake") {
-		return &syncpkg.FakeSheets{}
-	}
-	writer, err := syncpkg.NewLiveSheets(ctx, cfg.GoogleSAJSONB64)
-	if err != nil {
-		logger.Error("sheets credentials failed", slog.String("error", err.Error()))
-		os.Exit(1)
-	}
-	return writer
-}
-
-func newLLMProvider(mode string) llm.Provider {
-	if strings.EqualFold(strings.TrimSpace(mode), "fake") {
-		return llm.NewFakeProvider()
-	}
-	return &llm.ClaudeProvider{}
-}
-
-func setupLogger(cfg *config.Config) *slog.Logger {
-	opts := &slog.HandlerOptions{
-		Level: slog.LevelInfo,
-	}
-
-	var handler slog.Handler
-	if cfg.AppEnv == "development" {
-		handler = slog.NewTextHandler(os.Stdout, opts)
-	} else {
-		handler = slog.NewJSONHandler(os.Stdout, opts)
-	}
-
-	return slog.New(handler)
 }

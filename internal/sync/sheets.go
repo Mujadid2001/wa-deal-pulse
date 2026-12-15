@@ -6,6 +6,7 @@ import (
 	"encoding/csv"
 	"errors"
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -15,15 +16,17 @@ import (
 	"time"
 
 	"github.com/Mujadid2001/wa-deal-pulse/internal/store"
+	"golang.org/x/oauth2"
 	"golang.org/x/oauth2/google"
 	"google.golang.org/api/option"
 	"google.golang.org/api/sheets/v4"
 )
 
 const (
-	defaultSheetTab = "Leads"
-	sheetColumns    = 8
-	sheetLastColumn = "H"
+	defaultSheetTab  = "Leads"
+	sheetColumns     = 8
+	sheetLastColumn  = "H"
+	sheetHTTPTimeout = 15 * time.Second
 )
 
 var (
@@ -60,12 +63,20 @@ func NewLiveSheets(ctx context.Context, saJSONB64 string) (*LiveSheets, error) {
 		return nil, fmt.Errorf("sync: load google credentials: %w", err)
 	}
 
-	service, err := sheets.NewService(ctx, option.WithCredentials(creds))
+	service, err := sheets.NewService(ctx, option.WithHTTPClient(newSheetsHTTPClient(ctx, creds)))
 	if err != nil {
 		return nil, fmt.Errorf("sync: create sheets service: %w", err)
 	}
 
 	return &LiveSheets{service: service}, nil
+}
+
+func newSheetsHTTPClient(ctx context.Context, creds *google.Credentials) *http.Client {
+	tokenClient := &http.Client{Timeout: sheetHTTPTimeout}
+	tokenCtx := context.WithValue(ctx, oauth2.HTTPClient, tokenClient)
+	client := oauth2.NewClient(tokenCtx, creds.TokenSource)
+	client.Timeout = sheetHTTPTimeout
+	return client
 }
 
 func (l *LiveSheets) UpsertLead(ctx context.Context, sheetID, tab string, row int, lead store.Lead) (int, error) {

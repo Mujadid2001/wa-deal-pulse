@@ -160,7 +160,12 @@ func (s *LiveSender) endpoint(c Credentials) string {
 
 func (s *LiveSender) httpClient() *http.Client {
 	if s.Client != nil {
-		return s.Client
+		if s.Client.Timeout > 0 {
+			return s.Client
+		}
+		client := *s.Client
+		client.Timeout = defaultHTTPTimeout
+		return &client
 	}
 	return &http.Client{Timeout: defaultHTTPTimeout}
 }

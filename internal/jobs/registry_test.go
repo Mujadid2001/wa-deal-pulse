@@ -1,9 +1,11 @@
 package jobs
 
 import (
+	"bytes"
 	"context"
 	"io"
 	"log/slog"
+	"strings"
 	"testing"
 	"time"
 
@@ -68,5 +70,27 @@ func TestInvokeConvertsSnooze(t *testing.T) {
 func TestSnoozeRejectsNegativeDuration(t *testing.T) {
 	if err := Snooze(-time.Second); err == nil {
 		t.Fatal("expected error")
+	}
+}
+
+func TestInvokeRecoversPanic(t *testing.T) {
+	var logs bytes.Buffer
+	logger := slog.New(slog.NewJSONHandler(&logs, nil))
+	job := &river.Job[SyncLead]{
+		JobRow: &rivertype.JobRow{Kind: "sync_lead"},
+		Args:   SyncLead{LeadID: uuid.New()},
+	}
+
+	err := invoke(context.Background(), job, logger, func(context.Context, SyncLead, Meta) error {
+		panic("boom")
+	})
+	if err == nil {
+		t.Fatal("panic returned nil error")
+	}
+	if !strings.Contains(err.Error(), "sync_lead") {
+		t.Fatalf("error = %v, want job kind", err)
+	}
+	if !strings.Contains(logs.String(), "job handler panicked") || !strings.Contains(logs.String(), "sync_lead") {
+		t.Fatalf("logs = %s, want panic log", logs.String())
 	}
 }

@@ -12,6 +12,9 @@ import (
 //go:embed templates/*.html
 var templateFS embed.FS
 
+//go:embed static/*
+var staticFS embed.FS
+
 type pageData struct {
 	Title string
 	CSRF  string

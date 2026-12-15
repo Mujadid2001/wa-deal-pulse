@@ -257,3 +257,16 @@ func TestLiveSenderContextCancelStopsRetries(t *testing.T) {
 		t.Fatalf("calls = %d, want 1", calls.Load())
 	}
 }
+
+func TestLiveSenderUsesHTTPTimeout(t *testing.T) {
+	if got := NewLiveSender("v23.0").httpClient().Timeout; got != defaultHTTPTimeout {
+		t.Fatalf("new sender timeout = %s, want %s", got, defaultHTTPTimeout)
+	}
+	zero := &LiveSender{Client: &http.Client{}}
+	if got := zero.httpClient().Timeout; got != defaultHTTPTimeout || zero.Client.Timeout != 0 {
+		t.Fatalf("zero client timeout = %s (original %s)", got, zero.Client.Timeout)
+	}
+	if got := (&LiveSender{}).httpClient().Timeout; got != defaultHTTPTimeout {
+		t.Fatalf("nil client timeout = %s", got)
+	}
+}

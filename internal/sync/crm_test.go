@@ -93,3 +93,13 @@ func TestCRMSendReportsBodyReadError(t *testing.T) {
 		t.Fatal("expected body read error")
 	}
 }
+
+func TestCRMClientUsesHTTPTimeout(t *testing.T) {
+	if got := (&CRM{}).httpClient().Timeout; got != crmHTTPTimeout {
+		t.Fatalf("default timeout = %s, want %s", got, crmHTTPTimeout)
+	}
+	zero := &CRM{Client: &http.Client{}}
+	if got := zero.httpClient().Timeout; got != crmHTTPTimeout || zero.Client.Timeout != 0 {
+		t.Fatalf("zero client timeout = %s (original %s)", got, zero.Client.Timeout)
+	}
+}

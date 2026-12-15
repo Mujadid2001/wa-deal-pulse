@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"time"
 )
 
 const (
@@ -15,6 +16,7 @@ const (
 	anthropicVersion        = "2023-06-01"
 	anthropicMaxTokens      = 600
 	maxResponseBytes        = 1 << 20
+	defaultHTTPTimeout      = 10 * time.Second
 )
 
 type ClaudeProvider struct {
@@ -142,9 +144,14 @@ func (p *ClaudeProvider) endpoint() string {
 
 func (p *ClaudeProvider) httpClient() *http.Client {
 	if p.HTTP != nil {
-		return p.HTTP
+		if p.HTTP.Timeout > 0 {
+			return p.HTTP
+		}
+		client := *p.HTTP
+		client.Timeout = defaultHTTPTimeout
+		return &client
 	}
-	return http.DefaultClient
+	return &http.Client{Timeout: defaultHTTPTimeout}
 }
 
 func buildMessages(history []Message) []anthropicMessage {
