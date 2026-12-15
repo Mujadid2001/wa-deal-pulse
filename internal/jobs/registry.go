@@ -2,6 +2,7 @@ package jobs
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -13,6 +14,7 @@ import (
 type Meta struct {
 	Attempt     int
 	MaxAttempts int
+	Snoozes     int
 }
 
 type Registry struct {
@@ -51,7 +53,8 @@ func invoke[T river.JobArgs](
 		return nil
 	}
 
-	err := handler(ctx, job.Args, Meta{Attempt: job.Attempt, MaxAttempts: job.MaxAttempts})
+	meta := Meta{Attempt: job.Attempt, MaxAttempts: job.MaxAttempts, Snoozes: snoozeCount(job.Metadata)}
+	err := handler(ctx, job.Args, meta)
 	var snooze *snoozeError
 	if errors.As(err, &snooze) {
 		return river.JobSnooze(snooze.delay)
@@ -67,4 +70,17 @@ func addWorker[T river.JobArgs](
 	river.AddWorker(workers, river.WorkFunc(func(ctx context.Context, job *river.Job[T]) error {
 		return invoke(ctx, job, logger, handler)
 	}))
+}
+
+func snoozeCount(metadata []byte) int {
+	if len(metadata) == 0 {
+		return 0
+	}
+	var parsed struct {
+		Snoozes int `json:"snoozes"`
+	}
+	if err := json.Unmarshal(metadata, &parsed); err != nil {
+		return 0
+	}
+	return parsed.Snoozes
 }

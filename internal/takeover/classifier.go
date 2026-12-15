@@ -58,7 +58,7 @@ func (c *Classifier) ClassifyEcho(ctx context.Context, job jobs.ClassifyEcho, me
 		}
 		return c.ensureHumanTakeover(ctx, number, message.ConversationID)
 	}
-	if meta.Attempt == 1 {
+	if meta.Attempt <= 1 && meta.Snoozes == 0 {
 		return jobs.Snooze(5 * time.Second)
 	}
 

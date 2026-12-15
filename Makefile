@@ -19,8 +19,8 @@ help:
 	@echo "  migrate-up - run database migrations"
 	@echo "  migrate-down - rollback database migrations"
 	@echo "  migrate-test - run migrations for tests"
-	@echo "  seed      - seed database (not implemented yet)"
-	@echo "  demo      - run demo (not implemented yet)"
+	@echo "  seed      - seed the Demo Realty demo client"
+	@echo "  demo      - print demo walkthrough instructions"
 
 run:
 	go run cmd/app/main.go
@@ -65,7 +65,17 @@ migrate-test:
 	$(GOOSE) -dir $(MIGRATIONS_DIR) postgres "$(TEST_DATABASE_URL)" up
 
 seed:
-	@echo "not implemented yet"
+	go run ./cmd/seed
 
 demo:
-	@echo "not implemented yet"
+	@echo "Local demo walkthrough:"
+	@echo "  1. Start services:            make up"
+	@echo "  2. Apply migrations:          make migrate-up"
+	@echo "  3. Seed demo client:          make seed"
+	@echo "  4. Run the app (terminal 1):  make run"
+	@echo "  5. Chat with the bot (terminal 2):"
+	@echo "     go run ./cmd/simulate chat --url http://localhost:8080/webhooks/whatsapp/demo-token --secret demo-secret --from 923001111111 --name Ayesha"
+	@echo "  6. Open the admin UI:         http://localhost:8080/admin"
+	@echo ""
+	@echo "The demo uses LLM_MODE=fake, WA_MODE=fake and SHEETS_MODE=fake."
+	@echo "Fake WhatsApp replies are written to the database; fake sheet rows go to tmp/sheets-demo-sheet.csv."

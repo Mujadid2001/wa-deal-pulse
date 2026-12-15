@@ -29,8 +29,13 @@ func TestInvokeNilHandler(t *testing.T) {
 
 func TestInvokePassesMeta(t *testing.T) {
 	job := &river.Job[SyncLead]{
-		JobRow: &rivertype.JobRow{Kind: "sync_lead", Attempt: 2, MaxAttempts: defaultMaxAttempts},
-		Args:   SyncLead{LeadID: uuid.New()},
+		JobRow: &rivertype.JobRow{
+			Kind:        "sync_lead",
+			Attempt:     2,
+			MaxAttempts: defaultMaxAttempts,
+			Metadata:    []byte(`{"snoozes":1}`),
+		},
+		Args: SyncLead{LeadID: uuid.New()},
 	}
 
 	var got Meta
@@ -41,7 +46,7 @@ func TestInvokePassesMeta(t *testing.T) {
 	if err != nil {
 		t.Fatalf("invoke: %v", err)
 	}
-	if got.Attempt != 2 || got.MaxAttempts != defaultMaxAttempts {
+	if got.Attempt != 2 || got.MaxAttempts != defaultMaxAttempts || got.Snoozes != 1 {
 		t.Fatalf("meta = %+v", got)
 	}
 }
