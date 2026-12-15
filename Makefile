@@ -23,10 +23,10 @@ help:
 	@echo "  demo      - print demo walkthrough instructions"
 
 run:
-	go run cmd/app/main.go
+	go run ./cmd/app
 
 build:
-	go build -o bin/app cmd/app/main.go
+	go build -o bin/app ./cmd/app
 
 test:
 	go test -v ./...
