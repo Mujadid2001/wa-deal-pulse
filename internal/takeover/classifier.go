@@ -19,10 +19,9 @@ import (
 )
 
 const (
-	defaultTakeoverHours = 24
-	echoReason           = "human_echo"
-	commandReason        = "owner_command"
-	unknownCommandReply  = "Unknown command. Use /pause <phone> or /resume <phone>."
+	echoReason          = "human_echo"
+	commandReason       = "owner_command"
+	unknownCommandReply = "Unknown command. Use /pause <phone> or /resume <phone>."
 )
 
 type Classifier struct {
@@ -171,7 +170,7 @@ func (c *Classifier) locker() *Locker {
 func (c *Classifier) takeoverTTL() time.Duration {
 	hours := c.TakeoverHours
 	if hours <= 0 {
-		hours = defaultTakeoverHours
+		hours = DefaultTakeoverHours
 	}
 	return time.Duration(hours) * time.Hour
 }

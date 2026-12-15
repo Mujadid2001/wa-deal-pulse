@@ -10,7 +10,9 @@ import (
 
 	"github.com/Mujadid2001/wa-deal-pulse/internal/clock"
 	"github.com/Mujadid2001/wa-deal-pulse/internal/crypto"
+	"github.com/Mujadid2001/wa-deal-pulse/internal/jobs"
 	"github.com/Mujadid2001/wa-deal-pulse/internal/store"
+	"github.com/Mujadid2001/wa-deal-pulse/internal/takeover"
 	"golang.org/x/crypto/bcrypt"
 )
 
@@ -65,13 +67,13 @@ func newAdminTestKeyring(t *testing.T) *crypto.Keyring {
 	return kr
 }
 
-func newDBTestServer(t *testing.T, db *store.DB, clk clock.Clock) *Server {
+func newDBTestServer(t *testing.T, db *store.DB, clk clock.Clock, enqueuers ...jobs.Enqueuer) *Server {
 	t.Helper()
 	hash, err := bcrypt.GenerateFromPassword([]byte(testPassword), bcrypt.MinCost)
 	if err != nil {
 		t.Fatalf("hash password: %v", err)
 	}
-	server, err := New(Config{
+	cfg := Config{
 		AdminEmail:        testEmail,
 		AdminPasswordHash: string(hash),
 		SessionSecret:     testSecret,
@@ -79,7 +81,13 @@ func newDBTestServer(t *testing.T, db *store.DB, clk clock.Clock) *Server {
 		PublicBaseURL:     "https://deals.example",
 		DB:                db,
 		Keyring:           newAdminTestKeyring(t),
-	}, clk)
+		Locker:            &takeover.Locker{DB: db, Clock: clk},
+		TakeoverHours:     24,
+	}
+	if len(enqueuers) > 0 {
+		cfg.Enqueuer = enqueuers[0]
+	}
+	server, err := New(cfg, clk)
 	if err != nil {
 		t.Fatalf("new server: %v", err)
 	}

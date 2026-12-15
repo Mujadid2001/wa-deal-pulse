@@ -1,4 +1,36 @@
 {{define "content"}}
 <h1>Dashboard</h1>
-<p>The admin dashboard is being prepared.</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>Client</th>
+      <th>Hot</th>
+      <th>Qualified</th>
+      <th>Booked</th>
+      <th>Human active</th>
+      <th>Needs review</th>
+      <th>Cold</th>
+      <th>Messages today</th>
+      <th>Failed syncs</th>
+    </tr>
+  </thead>
+  <tbody>
+    {{range .Rows}}
+    <tr>
+      <td><a href="/admin/clients/{{.Client.ID}}">{{.Client.Name}}</a></td>
+      <td>{{.Counts.Hot}}</td>
+      <td>{{.Counts.Qualified}}</td>
+      <td>{{.Counts.Booked}}</td>
+      <td>{{.Counts.HumanActive}}</td>
+      <td>{{.Counts.NeedsReview}}</td>
+      <td>{{.Counts.Cold}}</td>
+      <td>{{.MessagesToday}}</td>
+      <td><a href="/admin/sync?client_id={{.Client.ID}}">{{.FailedSyncs}}</a></td>
+    </tr>
+    {{else}}
+    <tr><td colspan="9">No clients yet.</td></tr>
+    {{end}}
+  </tbody>
+</table>
 {{end}}

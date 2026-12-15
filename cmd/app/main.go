@@ -203,6 +203,7 @@ func runServe() {
 		AdminEmail: cfg.AdminEmail, AdminPasswordHash: cfg.AdminPasswordHash,
 		SessionSecret: cfg.SessionSecret, AppEnv: cfg.AppEnv,
 		PublicBaseURL: cfg.PublicBaseURL, DB: db, Keyring: keyring,
+		Locker: locker, Enqueuer: enqueuer, TakeoverHours: cfg.TakeoverHours,
 	}, clock.RealClock{})
 	if err != nil {
 		logger.Error("admin init failed", slog.String("error", err.Error()))

@@ -1,0 +1,46 @@
+{{define "content"}}
+<h1>Sync problems</h1>
+
+<form method="get" action="/admin/sync">
+  <label>
+    Client
+    <select name="client_id">
+      {{range .Clients}}
+      <option value="{{.ID}}" {{if eq .ID $.ClientID}}selected{{end}}>{{.Name}}</option>
+      {{end}}
+    </select>
+  </label>
+  <button type="submit">Filter</button>
+</form>
+
+<table>
+  <thead>
+    <tr>
+      <th>Lead</th>
+      <th>Target</th>
+      <th>Error</th>
+      <th>Time</th>
+      <th>Action</th>
+    </tr>
+  </thead>
+  <tbody>
+    {{range .Rows}}
+    <tr>
+      <td><a href="/admin/leads/{{.Sync.LeadID}}?client_id={{$.ClientID}}">{{.DisplayName}}</a></td>
+      <td>{{.Sync.Target}}</td>
+      <td>{{with .Sync.Error}}{{.}}{{else}}—{{end}}</td>
+      <td>{{.Time}}</td>
+      <td>
+        <form method="post" action="/admin/sync/{{.Sync.ID}}/retry">
+          {{csrfField $.CSRF}}
+          <input type="hidden" name="client_id" value="{{$.ClientID}}">
+          <button type="submit">Retry</button>
+        </form>
+      </td>
+    </tr>
+    {{else}}
+    <tr><td colspan="5">No failed syncs.</td></tr>
+    {{end}}
+  </tbody>
+</table>
+{{end}}

@@ -1,0 +1,36 @@
+{{define "content"}}
+<h1>Needs review</h1>
+
+<form method="get" action="/admin/review">
+  <label>
+    Client
+    <select name="client_id">
+      {{range .Clients}}
+      <option value="{{.ID}}" {{if eq .ID $.ClientID}}selected{{end}}>{{.Name}}</option>
+      {{end}}
+    </select>
+  </label>
+  <button type="submit">Filter</button>
+</form>
+
+<table>
+  <thead>
+    <tr>
+      <th>Lead</th>
+      <th>Status</th>
+      <th>Reason</th>
+    </tr>
+  </thead>
+  <tbody>
+    {{range .Rows}}
+    <tr>
+      <td><a href="/admin/leads/{{.Lead.ID}}?client_id={{$.ClientID}}">{{.DisplayName}}</a></td>
+      <td>{{.Lead.Status}}</td>
+      <td>{{.Reason}}</td>
+    </tr>
+    {{else}}
+    <tr><td colspan="3">No leads need review.</td></tr>
+    {{end}}
+  </tbody>
+</table>
+{{end}}

@@ -10,7 +10,6 @@ import (
 	"github.com/Mujadid2001/wa-deal-pulse/internal/store"
 	"github.com/Mujadid2001/wa-deal-pulse/internal/wa"
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
 )
 
 func (c *Classifier) OwnerCommand(ctx context.Context, job jobs.OwnerCommand, _ jobs.Meta) error {
@@ -65,48 +64,15 @@ func (c *Classifier) runCommand(ctx context.Context, command string, clientID uu
 }
 
 func (c *Classifier) pause(ctx context.Context, clientID uuid.UUID, lead *store.Lead, conversationID uuid.UUID) error {
-	if err := c.locker().Lock(ctx, clientID, conversationID, c.takeoverTTL(), commandReason); err != nil {
-		return fmt.Errorf("lock command conversation: %w", err)
-	}
-	if strings.EqualFold(strings.TrimSpace(lead.Status), store.LeadHumanActive) {
-		return nil
-	}
-
-	return c.DB.WithTx(ctx, func(tx pgx.Tx) error {
-		if err := store.InsertAuditEvent(ctx, tx, clientID, "takeover_set", takeoverPayload(*lead, conversationID)); err != nil {
-			return fmt.Errorf("audit command takeover: %w", err)
-		}
-		if err := store.SetLeadStatus(ctx, tx, clientID, lead.ID, store.LeadHumanActive); err != nil {
-			return fmt.Errorf("set command lead human active: %w", err)
-		}
-		if err := store.SkipPendingFollowUps(ctx, tx, clientID, lead.ID, "human_takeover"); err != nil {
-			return fmt.Errorf("skip command follow ups: %w", err)
-		}
-		return nil
-	})
+	return c.controller().Pause(ctx, clientID, lead, conversationID, commandReason)
 }
 
 func (c *Classifier) resume(ctx context.Context, clientID uuid.UUID, lead *store.Lead, conversationID uuid.UUID) error {
-	if err := c.locker().Release(ctx, clientID, conversationID); err != nil {
-		return fmt.Errorf("release command conversation: %w", err)
-	}
+	return c.controller().Resume(ctx, clientID, lead, conversationID)
+}
 
-	current, err := store.GetLead(ctx, c.DB.Pool, clientID, lead.ID)
-	if err != nil {
-		return fmt.Errorf("reload command lead: %w", err)
-	}
-	if current.Status == store.LeadOptedOut {
-		return nil
-	}
-
-	status, err := previousStatus(ctx, c.DB.Pool, clientID, conversationID)
-	if err != nil {
-		return err
-	}
-	if err := store.SetLeadStatus(ctx, c.DB.Pool, clientID, lead.ID, status); err != nil {
-		return fmt.Errorf("restore command lead status: %w", err)
-	}
-	return nil
+func (c *Classifier) controller() *Controller {
+	return &Controller{DB: c.DB, Locker: c.locker(), TakeoverHours: c.TakeoverHours}
 }
 
 func (c *Classifier) sendOwnerReply(ctx context.Context, number *store.Number, body string) error {

@@ -1,0 +1,50 @@
+{{define "conversation-state"}}
+<aside id="conversation-state">
+  <h2>Conversation state</h2>
+  <p>Locked until: {{if .LockedUntil}}{{.LockedUntil}}{{else}}Not locked{{end}}</p>
+  <p>Opted out: {{if .Conversation.OptedOut}}Yes{{else}}No{{end}}</p>
+  <form method="post" action="/admin/leads/{{.LeadID}}/pause" hx-post="/admin/leads/{{.LeadID}}/pause" hx-target="#conversation-state" hx-swap="outerHTML">
+    {{csrfField .CSRF}}
+    <input type="hidden" name="client_id" value="{{.ClientID}}">
+    <button type="submit">Pause AI</button>
+  </form>
+  <form method="post" action="/admin/leads/{{.LeadID}}/resume" hx-post="/admin/leads/{{.LeadID}}/resume" hx-target="#conversation-state" hx-swap="outerHTML">
+    {{csrfField .CSRF}}
+    <input type="hidden" name="client_id" value="{{.ClientID}}">
+    <button type="submit" class="secondary">Resume AI</button>
+  </form>
+</aside>
+{{end}}
+
+{{define "content"}}
+<p><a href="/admin/leads?client_id={{.Lead.ClientID}}">&larr; Leads</a></p>
+<h1>{{.DisplayName}}</h1>
+
+<article>
+  <h2>Lead details</h2>
+  <dl>
+    <dt>Phone</dt><dd>{{.Lead.Phone}}</dd>
+    <dt>Service</dt><dd>{{with .Lead.ServiceNeeded}}{{.}}{{else}}—{{end}}</dd>
+    <dt>Budget</dt><dd>{{with .Lead.Budget}}{{.}}{{else}}—{{end}}</dd>
+    <dt>Urgency</dt><dd>{{with .Lead.Urgency}}{{.}}{{else}}—{{end}}</dd>
+    <dt>Status</dt><dd>{{.Lead.Status}}</dd>
+    <dt>Score</dt><dd>{{.Lead.Score}}</dd>
+  </dl>
+</article>
+
+{{template "conversation-state" .State}}
+
+<section>
+  <h2>Messages</h2>
+  <div class="thread">
+    {{range .Messages}}
+    <article class="bubble bubble-{{.SenderType}}" data-sender="{{.SenderType}}">
+      <header><strong>{{.SenderType}}</strong> <time>{{.CreatedAt.Format "2006-01-02 15:04"}}</time></header>
+      <p>{{.Body}}</p>
+    </article>
+    {{else}}
+    <p>No messages yet.</p>
+    {{end}}
+  </div>
+</section>
+{{end}}

@@ -9,7 +9,9 @@ import (
 
 	"github.com/Mujadid2001/wa-deal-pulse/internal/clock"
 	"github.com/Mujadid2001/wa-deal-pulse/internal/crypto"
+	"github.com/Mujadid2001/wa-deal-pulse/internal/jobs"
 	"github.com/Mujadid2001/wa-deal-pulse/internal/store"
+	"github.com/Mujadid2001/wa-deal-pulse/internal/takeover"
 	"golang.org/x/crypto/bcrypt"
 )
 
@@ -28,14 +30,18 @@ type Config struct {
 	PublicBaseURL     string
 	DB                *store.DB
 	Keyring           *crypto.Keyring
+	Locker            *takeover.Locker
+	Enqueuer          jobs.Enqueuer
+	TakeoverHours     int
 }
 
 type Server struct {
-	cfg       Config
-	clock     clock.Clock
-	templates *pageTemplates
-	throttle  *loginThrottle
-	protected http.Handler
+	cfg        Config
+	clock      clock.Clock
+	templates  *pageTemplates
+	throttle   *loginThrottle
+	controller *takeover.Controller
+	protected  http.Handler
 }
 
 func New(cfg Config, clk clock.Clock) (*Server, error) {
@@ -46,11 +52,15 @@ func New(cfg Config, clk clock.Clock) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
+	if cfg.Locker == nil && cfg.DB != nil {
+		cfg.Locker = &takeover.Locker{DB: cfg.DB, Clock: clk}
+	}
 	s := &Server{
-		cfg:       cfg,
-		clock:     clk,
-		templates: templates,
-		throttle:  newLoginThrottle(clk),
+		cfg:        cfg,
+		clock:      clk,
+		templates:  templates,
+		throttle:   newLoginThrottle(clk),
+		controller: &takeover.Controller{DB: cfg.DB, Locker: cfg.Locker, TakeoverHours: cfg.TakeoverHours},
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /admin", s.handleDashboard)
@@ -63,6 +73,13 @@ func New(cfg Config, clk clock.Clock) (*Server, error) {
 	mux.HandleFunc("POST /admin/clients/{id}/secrets", s.handleSaveSecrets)
 	mux.HandleFunc("POST /admin/clients/{id}/knowledge", s.handleSaveKnowledge)
 	mux.HandleFunc("POST /admin/numbers/{id}/kill-switch", s.handleKillSwitch)
+	mux.HandleFunc("GET /admin/leads", s.handleLeads)
+	mux.HandleFunc("GET /admin/leads/{id}", s.handleLeadDetail)
+	mux.HandleFunc("POST /admin/leads/{id}/pause", s.handlePauseAI)
+	mux.HandleFunc("POST /admin/leads/{id}/resume", s.handleResumeAI)
+	mux.HandleFunc("GET /admin/review", s.handleReview)
+	mux.HandleFunc("GET /admin/sync", s.handleSyncProblems)
+	mux.HandleFunc("POST /admin/sync/{id}/retry", s.handleRetrySync)
 	s.protected = s.requireAuth(s.requireCSRF(mux))
 	return s, nil
 }
@@ -160,17 +177,6 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 		SameSite: http.SameSiteLaxMode,
 	})
 	http.Redirect(w, r, loginPath, http.StatusFound)
-}
-
-func (s *Server) handleDashboard(w http.ResponseWriter, r *http.Request) {
-	ctx := r.Context()
-	if err := ctx.Err(); err != nil {
-		return
-	}
-	s.render(ctx, w, http.StatusOK, "dashboard.html", pageData{
-		Title: "Dashboard",
-		CSRF:  s.csrfToken(r),
-	})
 }
 
 func (s *Server) sessionCookie(value string, expiry time.Time) *http.Cookie {

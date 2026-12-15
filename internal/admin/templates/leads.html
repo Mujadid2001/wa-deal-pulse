@@ -1,0 +1,61 @@
+{{define "content"}}
+<h1>Leads</h1>
+
+<form method="get" action="/admin/leads">
+  <div class="grid">
+    <label>
+      Client
+      <select name="client_id">
+        {{range .Clients}}
+        <option value="{{.ID}}" {{if eq .ID $.ClientID}}selected{{end}}>{{.Name}}</option>
+        {{end}}
+      </select>
+    </label>
+    <label>
+      Status
+      <select name="status">
+        <option value="">All</option>
+        {{range .Statuses}}
+        <option value="{{.}}" {{if eq . $.Status}}selected{{end}}>{{.}}</option>
+        {{end}}
+      </select>
+    </label>
+  </div>
+  <button type="submit">Filter</button>
+</form>
+
+<table>
+  <thead>
+    <tr>
+      <th>Name / phone ending</th>
+      <th>Service</th>
+      <th>Budget</th>
+      <th>Urgency</th>
+      <th>Status</th>
+      <th>Score</th>
+      <th>Last message</th>
+    </tr>
+  </thead>
+  <tbody>
+    {{range .Rows}}
+    <tr data-lead-id="{{.Lead.ID}}">
+      <td><a href="/admin/leads/{{.Lead.ID}}?client_id={{$.ClientID}}">{{.DisplayName}}</a></td>
+      <td>{{with .Lead.ServiceNeeded}}{{.}}{{else}}—{{end}}</td>
+      <td>{{with .Lead.Budget}}{{.}}{{else}}—{{end}}</td>
+      <td>{{with .Lead.Urgency}}{{.}}{{else}}—{{end}}</td>
+      <td>{{.Lead.Status}}</td>
+      <td>{{.Lead.Score}}</td>
+      <td>{{.LastMessage}}</td>
+    </tr>
+    {{else}}
+    <tr><td colspan="7">No leads match these filters.</td></tr>
+    {{end}}
+  </tbody>
+</table>
+
+<nav>
+  {{if .HasPrev}}<a href="/admin/leads?client_id={{.ClientID}}&status={{.Status}}&page={{.PrevPage}}">Previous</a>{{end}}
+  <span>Page {{.Page}}</span>
+  {{if .HasNext}}<a href="/admin/leads?client_id={{.ClientID}}&status={{.Status}}&page={{.NextPage}}">Next</a>{{end}}
+</nav>
+{{end}}

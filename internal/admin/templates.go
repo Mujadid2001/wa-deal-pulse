@@ -24,7 +24,7 @@ type pageTemplates struct {
 }
 
 func loadTemplates() (*pageTemplates, error) {
-	names := []string{"login.html", "dashboard.html", "error.html", "clients.html", "client_detail.html"}
+	names := []string{"login.html", "dashboard.html", "error.html", "clients.html", "client_detail.html", "leads.html", "lead_detail.html", "review.html", "sync.html"}
 	pages := make(map[string]*template.Template, len(names))
 	for _, name := range names {
 		tmpl, err := template.New("layout").Funcs(templateFuncs()).ParseFS(
