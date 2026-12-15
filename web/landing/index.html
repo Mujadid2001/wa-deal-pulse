@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<!-- Placeholders to replace before publishing: <YOUR EMAIL>, #book booking link, and mailto address. -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>WhatsApp Lead Sidecar — Never lose a WhatsApp lead again</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #f6f8f6; --surface: #fff; --surface-soft: #edf5f0; --text: #13201a;
+      --muted: #52645b; --border: #d7e3db; --accent: #087a52; --accent-strong: #05613f;
+      --accent-contrast: #fff; --shadow: 0 18px 40px rgba(19, 32, 26, 0.08);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0c1410; --surface: #121e17; --surface-soft: #17271e; --text: #edf6f0;
+        --muted: #a9bdb1; --border: #294034; --accent: #45d391; --accent-strong: #7ce4b1;
+        --accent-contrast: #072116; --shadow: 0 18px 40px rgba(0, 0, 0, 0.35);
+      }
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      line-height: 1.6; background: var(--bg); color: var(--text);
+    }
+    a { color: var(--accent); }
+    h1, h2, h3 { line-height: 1.15; letter-spacing: -0.02em; margin-top: 0; }
+    h1 { font-size: clamp(2.3rem, 6vw, 4.4rem); }
+    h2 { font-size: clamp(1.7rem, 3.5vw, 2.4rem); margin-bottom: 0.6rem; }
+    h3 { font-size: 1.15rem; margin-bottom: 0.4rem; }
+    p { margin: 0.5rem 0; }
+    .container { width: min(1080px, calc(100% - 2rem)); margin-inline: auto; }
+    .skip { position: absolute; left: -999px; top: 0; background: var(--surface); padding: 0.75rem; }
+    .skip:focus { left: 1rem; top: 1rem; z-index: 10; }
+    header.site {
+      position: sticky; top: 0; z-index: 5; border-bottom: 1px solid var(--border);
+      background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(10px);
+    }
+    .nav { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.85rem 0; flex-wrap: wrap; }
+    .brand { font-weight: 800; text-decoration: none; color: var(--text); letter-spacing: -0.03em; }
+    .nav-links { display: flex; gap: 1rem; flex-wrap: wrap; align-items: center; font-size: 0.95rem; }
+    .nav-links a { text-decoration: none; color: var(--muted); }
+    .nav-links a:hover { color: var(--accent); }
+    .btn {
+      display: inline-block; padding: 0.85rem 1.25rem; border-radius: 999px; background: var(--accent);
+      color: var(--accent-contrast); font-weight: 700; text-decoration: none; border: 1px solid transparent;
+      transition: transform 0.15s ease, background 0.15s ease;
+    }
+    .btn:hover { background: var(--accent-strong); transform: translateY(-1px); }
+    .btn.secondary { background: var(--surface); color: var(--text); border-color: var(--border); }
+    .btn.secondary:hover { border-color: var(--accent); background: var(--surface-soft); }
+    .hero { padding: clamp(3rem, 8vw, 6.5rem) 0 3.5rem; background: radial-gradient(circle at 85% 15%, var(--surface-soft), transparent 48%); }
+    .hero-grid { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(260px, 0.8fr); gap: 2.5rem; align-items: center; }
+    .eyebrow { text-transform: uppercase; letter-spacing: 0.12em; font-size: 0.78rem; font-weight: 800; color: var(--accent); }
+    .pitch { font-size: clamp(1.1rem, 2vw, 1.3rem); color: var(--muted); max-width: 48rem; }
+    .actions { display: flex; gap: 0.75rem; flex-wrap: wrap; margin-top: 1.5rem; }
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 1.25rem; padding: 1.35rem; box-shadow: var(--shadow); }
+    .chat-card { display: grid; gap: 0.75rem; }
+    .bubble { padding: 0.7rem 0.9rem; border-radius: 1rem; max-width: 90%; font-size: 0.95rem; }
+    .bubble.in { background: var(--surface-soft); border: 1px solid var(--border); }
+    .bubble.out { background: var(--accent); color: var(--accent-contrast); justify-self: end; }
+    .bubble small { display: block; opacity: 0.75; font-size: 0.72rem; margin-bottom: 0.15rem; }
+    section { padding: 3.5rem 0; }
+    .section-head { max-width: 46rem; margin-bottom: 1.8rem; }
+    .section-head p { color: var(--muted); }
+    .grid { display: grid; gap: 1rem; }
+    .grid.four { grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); }
+    .steps { counter-reset: step; }
+    .step { counter-increment: step; position: relative; padding-top: 1.2rem; }
+    .step::before {
+      content: counter(step); display: inline-grid; place-items: center; width: 2rem; height: 2rem;
+      border-radius: 999px; background: var(--accent); color: var(--accent-contrast);
+      font-weight: 800; font-size: 0.9rem; margin-bottom: 0.6rem;
+    }
+    .built { background: var(--surface-soft); border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+    .tag-list { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 0.75rem; }
+    .tag-list li { background: var(--surface); border: 1px solid var(--border); border-radius: 999px; padding: 0.55rem 1rem; font-weight: 600; }
+    .price-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 1rem; align-items: stretch; }
+    .price-card { display: flex; flex-direction: column; }
+    .price-card.featured { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 18%, transparent), var(--shadow); }
+    .price { font-size: 2.2rem; font-weight: 800; margin: 0.25rem 0 0.5rem; }
+    .price span { font-size: 0.95rem; font-weight: 500; color: var(--muted); }
+    .price-card ul { padding-left: 1.2rem; color: var(--muted); flex: 1; }
+    .offer { margin-top: 1rem; border-left: 4px solid var(--accent); }
+    details { border-bottom: 1px solid var(--border); padding: 0.9rem 0; }
+    summary { cursor: pointer; font-weight: 700; }
+    details p { color: var(--muted); }
+    .cta {
+      background: var(--accent); color: var(--accent-contrast); border-radius: 1.5rem;
+      padding: clamp(1.6rem, 4vw, 3rem); display: flex; gap: 1.5rem; align-items: center; justify-content: space-between; flex-wrap: wrap;
+    }
+    .cta h2 { color: inherit; margin-bottom: 0.3rem; }
+    .cta p { opacity: 0.92; max-width: 40rem; }
+    .cta .btn { background: var(--accent-contrast); color: var(--accent); }
+    .cta .btn:hover { background: var(--surface); }
+    .cta .btn.secondary { background: transparent; color: var(--accent-contrast); border-color: currentColor; }
+    footer { padding: 1.5rem 0 2.5rem; color: var(--muted); font-size: 0.9rem; border-top: 1px solid var(--border); }
+    @media (max-width: 760px) {
+      .hero-grid { grid-template-columns: 1fr; }
+      .nav-links { gap: 0.7rem; }
+      section { padding: 2.5rem 0; }
+    }
+  </style>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="site">
+    <div class="container nav">
+      <a class="brand" href="#">WhatsApp Lead Sidecar</a>
+      <nav class="nav-links" aria-label="Main">
+        <a href="#how-it-works">How it works</a>
+        <a href="#built-for">Built for</a>
+        <a href="#pricing">Pricing</a>
+        <a href="#faq">FAQ</a>
+        <a class="btn" href="#book">Book a setup call</a>
+      </nav>
+    </div>
+  </header>
+  <main id="main">
+    <section class="hero">
+      <div class="container hero-grid">
+        <div>
+          <p class="eyebrow">WhatsApp sales sidecar</p>
+          <h1>Never lose a WhatsApp lead again</h1>
+          <p class="pitch">It replies in 5 seconds, follows up automatically, steps aside when your team replies, and logs every lead to your sheet.</p>
+          <div class="actions">
+            <a class="btn" href="#book">Book a setup call</a>
+            <a class="btn secondary" href="mailto:YOUR_EMAIL@example.com">Email &lt;YOUR EMAIL&gt;</a>
+          </div>
+        </div>
+        <aside class="card chat-card" aria-label="Example WhatsApp conversation">
+          <div class="bubble in"><small>New lead</small>Hi, can I view a 2-bed apartment this weekend?</div>
+          <div class="bubble out"><small>AI reply in seconds</small>Yes, viewings run Monday to Saturday, 10am to 6pm. What day works best for you?</div>
+          <div class="bubble in"><small>New lead</small>Saturday morning. What should I bring?</div>
+          <div class="bubble out"><small>AI reply</small>Please bring a valid ID, proof of income, and proof of address. Are you buying or renting?</div>
+        </aside>
+      </div>
+    </section>
+    <section id="how-it-works">
+      <div class="container">
+        <div class="section-head">
+          <p class="eyebrow">Simple setup</p>
+          <h2>How it works</h2>
+          <p>One service connects your WhatsApp number, your team, and your lead records.</p>
+        </div>
+        <div class="grid four steps">
+          <article class="card step">
+            <h3>Connect your WhatsApp</h3>
+            <p>Link your WhatsApp Business number and load your services, FAQ, pricing, and tone into your private knowledge base.</p>
+          </article>
+          <article class="card step">
+            <h3>Leads get a fast answer</h3>
+            <p>When a lead messages you, the AI replies in about 5 seconds from your knowledge base and asks one useful question at a time.</p>
+          </article>
+          <article class="card step">
+            <h3>Silent leads get followed up</h3>
+            <p>If a lead goes quiet, automated follow-ups check in automatically. Your team can step in at any time and the bot pauses.</p>
+          </article>
+          <article class="card step">
+            <h3>Your records stay current</h3>
+            <p>Every lead is logged to Google Sheets or your CRM webhook, and the owner gets a clear nightly WhatsApp summary.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+    <section id="built-for" class="built">
+      <div class="container">
+        <div class="section-head">
+          <p class="eyebrow">Built for</p>
+          <h2>Built for teams that live in WhatsApp</h2>
+          <p>For businesses where a fast, helpful reply turns a message into a booked appointment.</p>
+        </div>
+        <ul class="tag-list">
+          <li>Real estate</li>
+          <li>Dental and aesthetic clinics</li>
+          <li>Car dealerships</li>
+          <li>Home renovation</li>
+        </ul>
+      </div>
+    </section>
+    <section id="what-you-get">
+      <div class="container">
+        <div class="section-head">
+          <p class="eyebrow">What you get</p>
+          <h2>Four essentials, handled</h2>
+          <p>The core features, without extra complexity.</p>
+        </div>
+        <div class="grid four">
+          <article class="card">
+            <h3>5-second replies</h3>
+            <p>Answers common questions from your knowledge base, one question per message, and never invents prices.</p>
+          </article>
+          <article class="card">
+            <h3>Automatic follow-ups</h3>
+            <p>Checks in with silent leads automatically while respecting WhatsApp rules and your team's takeover.</p>
+          </article>
+          <article class="card">
+            <h3>Human takeover</h3>
+            <p>When someone on your team replies, the bot steps aside so the conversation feels personal and never talks over you.</p>
+          </article>
+          <article class="card">
+            <h3>Lead logging and nightly brief</h3>
+            <p>Puts every lead into your Google Sheet or CRM and sends the owner an end-of-day summary of what happened.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+    <section id="pricing" class="built">
+      <div class="container">
+        <div class="section-head">
+          <p class="eyebrow">Pricing</p>
+          <h2>Simple monthly plans</h2>
+          <p>Start with one number or connect several.</p>
+        </div>
+        <div class="price-grid">
+          <article class="card price-card">
+            <h3>Starter</h3>
+            <p class="price">$149<span>/month</span></p>
+            <ul>
+              <li>1 number</li>
+              <li>Up to 500 leads/month</li>
+            </ul>
+            <a class="btn secondary" href="#book">Book a setup call</a>
+          </article>
+          <article class="card price-card featured">
+            <h3>Growth</h3>
+            <p class="price">$249<span>/month</span></p>
+            <ul>
+              <li>Up to 3 numbers</li>
+              <li>24h and 72h follow-ups</li>
+              <li>Sheet/CRM sync</li>
+              <li>Nightly owner summary</li>
+            </ul>
+            <a class="btn" href="#book">Book a setup call</a>
+          </article>
+        </div>
+        <div class="card offer">
+          <h3>Founding offer for the first 10 clients</h3>
+          <p>$149/month or $299 for 3 months upfront with white-glove setup.</p>
+        </div>
+      </div>
+    </section>
+    <section id="faq">
+      <div class="container">
+        <div class="section-head">
+          <p class="eyebrow">FAQ</p>
+          <h2>Common questions</h2>
+        </div>
+        <details>
+          <summary>Is my WhatsApp number safe?</summary>
+          <p>Yes. Your number stays yours and connects through the official WhatsApp Cloud API. Access tokens and app secrets are stored encrypted, and you can pause the AI from the admin panel at any time.</p>
+        </details>
+        <details>
+          <summary>Does it replace my team?</summary>
+          <p>No. It handles the first fast reply and routine questions, then steps aside as soon as someone on your team replies. Your team keeps the relationship.</p>
+        </details>
+        <details>
+          <summary>What if the AI does not know the answer?</summary>
+          <p>It answers only from the knowledge base you provide and never invents prices. When it is unsure, it hands the conversation back to your team instead of guessing.</p>
+        </details>
+        <details>
+          <summary>Do I need a new number?</summary>
+          <p>No. The service works with a WhatsApp Business number connected through Meta. During onboarding we confirm your current number is eligible and help you connect it.</p>
+        </details>
+        <details>
+          <summary>Cancellation</summary>
+          <p>Monthly plans can be cancelled before the next billing date, and service continues until the end of the paid period. The founding 3-month offer is prepaid for that three-month term.</p>
+        </details>
+      </div>
+    </section>
+    <section id="book">
+      <div class="container">
+        <div class="cta">
+          <div>
+            <h2>Ready to stop losing WhatsApp leads?</h2>
+            <p>Book a walkthrough and we will confirm whether the sidecar fits your business and WhatsApp setup. Replace the placeholder booking link with your scheduling link.</p>
+          </div>
+          <div class="actions">
+            <a class="btn" href="mailto:YOUR_EMAIL@example.com">Email &lt;YOUR EMAIL&gt;</a>
+            <a class="btn secondary" href="#book">Book a setup call</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+  <footer>
+    <div class="container">
+      <p>WhatsApp Lead Sidecar. Replace &lt;YOUR EMAIL&gt; and the #book link with your real contact details before publishing.</p>
+    </div>
+  </footer>
+</body>
+</html>
