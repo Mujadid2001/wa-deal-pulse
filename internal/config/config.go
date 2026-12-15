@@ -3,6 +3,7 @@ package config
 import (
 	"encoding/base64"
 	"fmt"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -28,6 +29,9 @@ type Config struct {
 	AdminEmail         string
 	AdminPasswordHash  string
 	LLMMode            string
+	LLMProvider        string
+	LLMBaseURL         string
+	LLMModel           string
 	WAMode             string
 	SheetsMode         string
 	AnthropicModel     string
@@ -88,6 +92,11 @@ func buildConfig(firstFollowupHours, takeoverHours int) *Config {
 	if port := os.Getenv("PORT"); port != "" {
 		httpAddr = ":" + port
 	}
+	llmProvider := strings.TrimSpace(getEnv("LLM_PROVIDER", "claude"))
+	defaultLLMModel := getEnv("ANTHROPIC_MODEL", "claude-haiku-5-5")
+	if strings.EqualFold(llmProvider, "openai-compatible") {
+		defaultLLMModel = ""
+	}
 	return &Config{
 		AppEnv:             getEnv("APP_ENV", "development"),
 		HTTPAddr:           httpAddr,
@@ -101,6 +110,9 @@ func buildConfig(firstFollowupHours, takeoverHours int) *Config {
 		AdminEmail:         os.Getenv("ADMIN_EMAIL"),
 		AdminPasswordHash:  os.Getenv("ADMIN_PASSWORD_HASH"),
 		LLMMode:            getEnv("LLM_MODE", "fake"),
+		LLMProvider:        llmProvider,
+		LLMBaseURL:         getEnv("LLM_BASE_URL", ""),
+		LLMModel:           getEnv("LLM_MODEL", defaultLLMModel),
 		WAMode:             getEnv("WA_MODE", "fake"),
 		SheetsMode:         getEnv("SHEETS_MODE", "fake"),
 		AnthropicModel:     getEnv("ANTHROPIC_MODEL", "claude-haiku-5-5"),
@@ -123,6 +135,22 @@ func validate(cfg *Config) error {
 	if len(decoded) != 32 {
 		return fmt.Errorf("MASTER_KEY must decode to 32 bytes, got %d", len(decoded))
 	}
+	if !strings.EqualFold(strings.TrimSpace(cfg.LLMMode), "fake") &&
+		!strings.EqualFold(strings.TrimSpace(cfg.LLMMode), "live") {
+		return fmt.Errorf(`LLM_MODE must be "fake" or "live" (got %q)`, cfg.LLMMode)
+	}
+	switch strings.ToLower(strings.TrimSpace(cfg.LLMProvider)) {
+	case "claude":
+	case "openai-compatible":
+		if strings.EqualFold(cfg.LLMMode, "live") && strings.TrimSpace(cfg.LLMModel) == "" {
+			return fmt.Errorf("LLM_MODEL must be set when LLM_PROVIDER is openai-compatible")
+		}
+		if err := validateLLMBaseURL(cfg.LLMBaseURL, cfg.AppEnv); err != nil {
+			return err
+		}
+	default:
+		return fmt.Errorf(`LLM_PROVIDER must be "claude" or "openai-compatible" (got %q)`, cfg.LLMProvider)
+	}
 	if !strings.EqualFold(strings.TrimSpace(cfg.AppEnv), "production") {
 		return nil
 	}
@@ -141,6 +169,22 @@ func validate(cfg *Config) error {
 	}
 	if len(problems) > 0 {
 		return fmt.Errorf("invalid production configuration: %s", strings.Join(problems, "; "))
+	}
+	return nil
+}
+
+func validateLLMBaseURL(rawURL, appEnv string) error {
+	if strings.TrimSpace(rawURL) == "" {
+		return nil
+	}
+	parsed, err := url.Parse(strings.TrimSpace(rawURL))
+	if err != nil || parsed.Host == "" ||
+		(parsed.Scheme != "https" && parsed.Scheme != "http") ||
+		parsed.User != nil || parsed.RawQuery != "" || parsed.Fragment != "" {
+		return fmt.Errorf("LLM_BASE_URL must be an http(s) URL without user info, query, or fragment")
+	}
+	if strings.EqualFold(strings.TrimSpace(appEnv), "production") && parsed.Scheme != "https" {
+		return fmt.Errorf("LLM_BASE_URL must use https in production")
 	}
 	return nil
 }

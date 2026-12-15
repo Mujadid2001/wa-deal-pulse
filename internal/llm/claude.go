@@ -14,7 +14,7 @@ import (
 const (
 	defaultAnthropicBaseURL = "https://api.anthropic.com"
 	anthropicVersion        = "2023-06-01"
-	anthropicMaxTokens      = 600
+	defaultMaxTokens        = 600
 	maxResponseBytes        = 1 << 20
 	defaultHTTPTimeout      = 10 * time.Second
 )
@@ -126,7 +126,7 @@ func (p *ClaudeProvider) Converse(ctx context.Context, apiKey string, req Reques
 func (p *ClaudeProvider) buildRequest(req Request) anthropicRequest {
 	return anthropicRequest{
 		Model:      req.Model,
-		MaxTokens:  anthropicMaxTokens,
+		MaxTokens:  defaultMaxTokens,
 		System:     BuildSystem(req),
 		Messages:   buildMessages(req.History),
 		Tools:      []anthropicTool{respondTool()},

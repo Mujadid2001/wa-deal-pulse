@@ -103,7 +103,11 @@ func runServe() {
 	}
 	limiter := &rediskit.RedisLimiter{Redis: redisClient}
 	wSender := wa.NewSender(cfg.WAMode, cfg.WAGraphVersion)
-	provider := newLLMProvider(cfg.LLMMode)
+	provider, err := newLLMProvider(cfg.LLMMode, cfg.LLMProvider, cfg.LLMBaseURL)
+	if err != nil {
+		logger.Error("LLM provider configuration invalid", slog.String("error", err.Error()))
+		os.Exit(1)
+	}
 
 	followUpScheduler := &followup.Scheduler{
 		DB:                 db,
@@ -117,7 +121,7 @@ func runServe() {
 		Provider:           provider,
 		Locker:             locker,
 		Clock:              clock.RealClock{},
-		Model:              cfg.AnthropicModel,
+		Model:              cfg.LLMModel,
 		WATemplateFollowup: cfg.WATemplateFollowup,
 	}
 
@@ -141,7 +145,7 @@ func runServe() {
 		Clock:     clock.RealClock{},
 		Config: convo.Config{
 			FallbackText: cfg.LLMFallbackText,
-			Model:        cfg.AnthropicModel,
+			Model:        cfg.LLMModel,
 		},
 		Logger: logger,
 	}

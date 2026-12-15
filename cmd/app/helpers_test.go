@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"io"
 	"log/slog"
 	"os"
@@ -36,5 +37,36 @@ func TestSetupLoggerRedactsSensitiveAttrs(t *testing.T) {
 	}
 	if !strings.Contains(text, "[redacted]") {
 		t.Fatalf("phone was not masked: %s", text)
+	}
+}
+
+func TestNewLLMProvider(t *testing.T) {
+	tests := []struct {
+		name     string
+		mode     string
+		provider string
+		baseURL  string
+		want     string
+		wantErr  bool
+	}{
+		{name: "fake", mode: "fake", provider: "claude", want: "*llm.FakeProvider"},
+		{name: "claude", mode: "live", provider: "claude", want: "*llm.ClaudeProvider"},
+		{
+			name: "OpenAI compatible", mode: "live", provider: "openai-compatible",
+			baseURL: "https://api.example.test/v1", want: "*llm.OpenAICompatibleProvider",
+		},
+		{name: "unknown", mode: "live", provider: "unknown", wantErr: true},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			got, err := newLLMProvider(test.mode, test.provider, test.baseURL)
+			if (err != nil) != test.wantErr {
+				t.Fatalf("newLLMProvider() error = %v, wantErr %v", err, test.wantErr)
+			}
+			if err == nil && fmt.Sprintf("%T", got) != test.want {
+				t.Fatalf("provider type = %T, want %s", got, test.want)
+			}
+		})
 	}
 }

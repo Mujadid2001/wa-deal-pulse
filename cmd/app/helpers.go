@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"os"
 	"strings"
@@ -41,11 +42,21 @@ func newSheetsWriter(ctx context.Context, cfg *config.Config, logger *slog.Logge
 	return writer
 }
 
-func newLLMProvider(mode string) llm.Provider {
+func newLLMProvider(mode, providerName, baseURL string) (llm.Provider, error) {
 	if strings.EqualFold(strings.TrimSpace(mode), "fake") {
-		return llm.NewFakeProvider()
+		return llm.NewFakeProvider(), nil
 	}
-	return &llm.ClaudeProvider{}
+	if !strings.EqualFold(strings.TrimSpace(mode), "live") {
+		return nil, fmt.Errorf("unsupported LLM_MODE %q", mode)
+	}
+	switch strings.ToLower(strings.TrimSpace(providerName)) {
+	case "claude":
+		return &llm.ClaudeProvider{}, nil
+	case "openai-compatible":
+		return &llm.OpenAICompatibleProvider{BaseURL: baseURL}, nil
+	default:
+		return nil, fmt.Errorf("unsupported LLM_PROVIDER %q", providerName)
+	}
 }
 
 func setupLogger(cfg *config.Config) *slog.Logger {
