@@ -71,6 +71,7 @@ func runServe() {
 
 	logger := setupLogger(cfg)
 	slog.SetDefault(logger)
+	applyStartupMigrations(context.Background(), cfg, logger)
 	logger.Info("starting server", slog.String("addr", cfg.HTTPAddr))
 
 	startupCtx, startupCancel := context.WithTimeout(context.Background(), 30*time.Second)

@@ -17,6 +17,7 @@ const (
 type Config struct {
 	AppEnv             string
 	HTTPAddr           string
+	RunMigrations      bool
 	PublicBaseURL      string
 	DatabaseURL        string
 	RedisURL           string
@@ -70,6 +71,12 @@ func Load() (*Config, error) {
 	}
 
 	cfg := buildConfig(firstFollowupHours, takeoverHours)
+	defaultMigrations := strings.EqualFold(strings.TrimSpace(cfg.AppEnv), "production")
+	runMigrations, err := getEnvBool("RUN_MIGRATIONS", defaultMigrations)
+	if err != nil {
+		return nil, err
+	}
+	cfg.RunMigrations = runMigrations
 	if err := validate(cfg); err != nil {
 		return nil, err
 	}
@@ -155,4 +162,16 @@ func getEnvInt(key string, defaultVal int) (int, error) {
 		return 0, fmt.Errorf("parse %s: %w", key, err)
 	}
 	return intVal, nil
+}
+
+func getEnvBool(key string, defaultVal bool) (bool, error) {
+	value := strings.TrimSpace(os.Getenv(key))
+	if value == "" {
+		return defaultVal, nil
+	}
+	boolVal, err := strconv.ParseBool(value)
+	if err != nil {
+		return false, fmt.Errorf("parse %s: %w", key, err)
+	}
+	return boolVal, nil
 }

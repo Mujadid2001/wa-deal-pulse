@@ -41,6 +41,7 @@ func NewRouterWithReadiness(
 	engine.GET("/healthz", func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"status": "ok"})
 	})
+	engine.GET("/version", versionHandler)
 	engine.GET("/readyz", readyHandler(readiness))
 
 	if len(webhooks) > 0 && webhooks[0] != nil {
